@@ -137,17 +137,14 @@ object NetTls {
             delegates.flatMap { it.acceptedIssuers.asList() }.toTypedArray()
     }
 
-    /** 每个新建 SSLSocket 强制启用 TLS 1.2（4.4 默认 enabled 只有 SSLv3+TLSv1）。 */
+    /** 每个新建 SSLSocket 只启用 TLS 1.2。4.4 的 OpenSSL 在 enabled 含 SSLv3/TLSv1 时
+     *  发出的 ClientHello 会被红果 CDN 以 protocol error 拒绝（实测），必须独占 TLSv1.2。 */
     private class Tls12EnforcingFactory(
         private val delegate: SSLSocketFactory,
     ) : SSLSocketFactory() {
         private fun enforce(socket: Socket): Socket {
-            if (socket is SSLSocket) {
-                val enabled = socket.enabledProtocols.toMutableList()
-                if (!enabled.contains("TLSv1.2") && socket.supportedProtocols.contains("TLSv1.2")) {
-                    enabled.add("TLSv1.2")
-                }
-                socket.enabledProtocols = enabled.toTypedArray()
+            if (socket is SSLSocket && socket.supportedProtocols.contains("TLSv1.2")) {
+                socket.enabledProtocols = arrayOf("TLSv1.2")
             }
             return socket
         }

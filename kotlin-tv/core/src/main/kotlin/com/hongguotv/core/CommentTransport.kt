@@ -4,16 +4,16 @@ package com.hongguotv.core
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import org.json.JSONObject
 
 /** Shared anonymous transport for read-only comment lists. Never accepts account credentials. */
 internal class CommentTransport(
     private val playbackSession: PlaybackDeviceSession? = null,
-    private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).followRedirects(false).build(),
+    private val http: OkHttpClient = HttpHook.apply(OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).followRedirects(false)).build(),
 ) {
     private val signature = CommentSignature()
 
@@ -61,7 +61,7 @@ internal class CommentTransport(
                 .header("Sdk-Version", "2")
                 .header("Comment-Source", source.toString())
                 .header("Server-Channel", channel.toString())
-                .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .post(RequestBody.create(MediaType.parse("application/json; charset=utf-8")!!, body))
         if (playbackSession == null) {
             signature.headers(encoded).forEach { (k, v) -> request.header(k, v) }
         } else {
@@ -79,9 +79,9 @@ internal class CommentTransport(
             request.header("User-Agent", "com.phoenix.read/74332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)")
         }
         return RequestScope.execute(http.newCall(request.build())) { response ->
-            if (!response.isSuccessful) throw IOException("评论读取失败（HTTP ${response.code}）")
+            if (!response.isSuccessful) throw IOException("评论读取失败（HTTP ${response.code()}）")
             val bytes =
-                response.body?.byteStream()?.let { readCommentBytes(it, 2 * 1024 * 1024) }
+                response.body()?.byteStream()?.let { readCommentBytes(it, 2 * 1024 * 1024) }
                     ?: throw IOException("评论响应为空")
             if (bytes.size > 2 * 1024 * 1024) throw IOException("评论响应过大")
             JSONObject(String(bytes, Charsets.UTF_8))

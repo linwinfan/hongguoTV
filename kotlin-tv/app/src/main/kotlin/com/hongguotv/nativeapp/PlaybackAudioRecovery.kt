@@ -3,15 +3,14 @@ package com.hongguotv.nativeapp
 
 import android.os.Build
 import android.os.Handler
-import androidx.media3.common.Player
-import androidx.media3.common.PlaybackParameters
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.analytics.AnalyticsListener
-import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
+import com.google.android.exoplayer2.Player
+import com.google.android.exoplayer2.PlaybackParameters
+import com.google.android.exoplayer2.ExoPlayer
+import com.google.android.exoplayer2.analytics.AnalyticsListener
+import com.google.android.exoplayer2.source.MediaSource.MediaPeriodId
 
 /** Android 5 can keep an audio clock ahead of output after a long PCM underrun. */
-@UnstableApi
+
 internal class PlaybackAudioRecovery(
     private val player: ExoPlayer,
     private val enabled: Boolean = Build.VERSION.SDK_INT <= 22,

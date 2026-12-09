@@ -4,8 +4,6 @@ package com.hongguotv.core
 import java.io.IOException
 import java.net.SocketTimeoutException
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
-import okio.buffer
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -26,7 +24,7 @@ class RemoteVideoStreamingTest {
                 Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                     .code(206).message("partial")
                     .header("Content-Range", "bytes ${limits[0]}-$end/${file.size}")
-                    .body(file.copyOfRange(limits[0], end + 1).toResponseBody()).build()
+                    .body(ResponseBody.create(null, file.copyOfRange(limits[0], end + 1))).build()
             }.build()
         RemoteVideo(http, StreamInfo("https://example.test/video", null, "测试")).use { video ->
             video.prepare()
@@ -51,11 +49,12 @@ class RemoteVideoStreamingTest {
                     val end = minOf(file.lastIndex, limits[1])
                     val raw = okio.Buffer().write(file, limits[0], end - limits[0] + 1)
                     val monitored =
-                        object : okio.ForwardingSource(raw) {
+                        okio.Okio.buffer(
+                            object : okio.ForwardingSource(raw) {
                                 override fun read(sink: okio.Buffer, byteCount: Long): Long =
                                     super.read(sink, byteCount).also { if (it > 0) delivered += it }
                             }
-                            .buffer()
+                        )
                     val body =
                         object : ResponseBody() {
                             override fun contentType(): MediaType? = null
@@ -96,7 +95,7 @@ class RemoteVideoStreamingTest {
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                 .code(206).message("Partial Content")
                 .header("Content-Range", "bytes $start-$end/${file.size}")
-                .body(file.copyOfRange(start, end + 1).toResponseBody()).build()
+                .body(ResponseBody.create(null, file.copyOfRange(start, end + 1))).build()
         }.build()
         val preview = RemoteVideo(transport(previewRanges), StreamInfo("https://example.test/video", null, "测试"))
         val prepared = preview.use {
@@ -131,12 +130,12 @@ class RemoteVideoStreamingTest {
         val end = minOf(file.lastIndex, requestedEnd)
         return Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
             .code(206).message("Partial Content").header("Content-Range", "bytes $start-$end/${file.size}")
-            .body(file.copyOfRange(start, end + 1).toResponseBody()).build()
+            .body(ResponseBody.create(null, file.copyOfRange(start, end + 1))).build()
     }
 
     private fun mediaError(request: Request, status: Int, retryAfter: String? = null): Response {
         val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-            .code(status).message("fixture").body("".toResponseBody())
+            .code(status).message("fixture").body(ResponseBody.create(null, ""))
         retryAfter?.let { response.header("Retry-After", it) }
         return response.build()
     }
@@ -147,8 +146,8 @@ class RemoteVideoStreamingTest {
         val hosts = mutableListOf<String>()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            hosts += request.url.host
-            if (request.url.host == "primary.example.test") mediaError(request, 503)
+            hosts += request.url().host()
+            if (request.url().host() == "primary.example.test") mediaError(request, 503)
             else partial(request, file)
         }.build()
         RemoteVideo(http, StreamInfo(primary, null, "720P", backup)).use { video ->
@@ -177,12 +176,12 @@ class RemoteVideoStreamingTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val range = request.header("Range")
-            requests += request.url.host to range
+            requests += request.url().host() to range
             val response = partial(request, file)
-            if (request.url.host != "primary.example.test" || range != "bytes=307200-307231")
+            if (request.url().host() != "primary.example.test" || range != "bytes=307200-307231")
                 return@addInterceptor response
-            val complete = checkNotNull(response.body)
-            val truncated = object : okio.ForwardingSource(complete.source()) {
+            val complete = checkNotNull(response.body())
+            val truncated = okio.Okio.buffer(object : okio.ForwardingSource(complete.source()) {
                 private var readOnce = false
 
                 override fun read(sink: okio.Buffer, byteCount: Long): Long {
@@ -190,7 +189,7 @@ class RemoteVideoStreamingTest {
                     readOnce = true
                     return super.read(sink, minOf(5L, byteCount))
                 }
-            }.buffer()
+            })
             response.newBuilder().body(object : ResponseBody() {
                 override fun contentType() = complete.contentType()
                 override fun contentLength() = complete.contentLength()
@@ -228,7 +227,7 @@ class RemoteVideoStreamingTest {
             val request = chain.request()
             val range = request.header("Range")
             when {
-                request.url.host == "backup.example.test" -> {
+                request.url().host() == "backup.example.test" -> {
                     backupRanges += range
                     partial(request, different)
                 }
@@ -251,7 +250,7 @@ class RemoteVideoStreamingTest {
         for ((status, retryAfter) in listOf(403 to null, 429 to null, 503 to "60")) {
             val hosts = mutableListOf<String>()
             val http = OkHttpClient.Builder().addInterceptor { chain ->
-                hosts += chain.request().url.host
+                hosts += chain.request().url().host()
                 mediaError(chain.request(), status, retryAfter)
             }.build()
             RemoteVideo(http, StreamInfo(primary, null, "720P", backup)).use { video ->
@@ -283,7 +282,7 @@ class RemoteVideoStreamingTest {
                         .code(206)
                         .message("partial")
                         .header("Content-Range", "bytes ${limits[0]}-$end/${file.size}")
-                        .body(file.copyOfRange(limits[0], end + 1).toResponseBody())
+                        .body(ResponseBody.create(null, file.copyOfRange(limits[0], end + 1)))
                         .build()
                 }
                 .build()
@@ -329,7 +328,7 @@ class RemoteVideoStreamingTest {
                         .code(if (mode == "full") 200 else 206)
                         .message("test")
                         .header("Content-Range", header)
-                        .body(body.toResponseBody())
+                        .body(ResponseBody.create(null, body))
                         .build()
                 }
                 .build()

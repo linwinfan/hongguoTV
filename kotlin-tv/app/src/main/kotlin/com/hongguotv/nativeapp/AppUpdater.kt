@@ -186,10 +186,12 @@ class AppUpdater(
             CheckBox(activity).apply {
                 text = "自动检查并下载更新"
                 setTextColor(TvStyle.text)
-                buttonTintList = android.content.res.ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(TvStyle.accent, TvStyle.outline),
-                )
+                if (Build.VERSION.SDK_INT >= 21) {
+                    buttonTintList = android.content.res.ColorStateList(
+                        arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                        intArrayOf(TvStyle.accent, TvStyle.outline),
+                    )
+                } // 4.4: tint 不可用，视觉降级
                 isChecked = auto
                 setOnCheckedChangeListener { _, enabled ->
                     preferences.edit().putBoolean("automatic", enabled).apply()

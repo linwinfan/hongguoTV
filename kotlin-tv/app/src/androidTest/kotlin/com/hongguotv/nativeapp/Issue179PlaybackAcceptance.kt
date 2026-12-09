@@ -11,8 +11,8 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import com.google.android.exoplayer2.Player
+import com.google.android.exoplayer2.ExoPlayer
 import com.hongguotv.core.ContentRepository
 import com.hongguotv.core.PlaybackDeviceSession
 import com.hongguotv.core.PlaybackRouteTag

@@ -2,7 +2,6 @@ package com.hongguotv.core
 
 import java.io.IOException
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -68,14 +67,14 @@ class DramaDiscoveryTest {
                 OkHttpClient.Builder()
                     .addInterceptor { chain ->
                         val request = chain.request()
-                        assertEquals("/category/${category.route}/fantasy", request.url.encodedPath)
-                        assertEquals("2", request.url.queryParameter("page"))
+                        assertEquals("/category/${category.route}/fantasy", request.url().encodedPath())
+                        assertEquals("2", request.url().queryParameter("page"))
                         Response.Builder()
                             .request(request)
                             .protocol(Protocol.HTTP_1_1)
                             .code(200)
                             .message("OK")
-                            .body(html(section(category, "fantasy", 2)).toResponseBody())
+                            .body(ResponseBody.create(null, html(section(category, "fantasy", 2))))
                             .build()
                     }
                     .build()
@@ -146,7 +145,7 @@ class DramaDiscoveryTest {
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
-                        .body(section.toString().toResponseBody())
+                        .body(ResponseBody.create(null, section.toString()))
                         .build()
                 }
                 .build()
@@ -163,7 +162,7 @@ class DramaDiscoveryTest {
             OkHttpClient.Builder()
                 .addInterceptor { chain ->
                     calls++
-                    assertEquals("2", chain.request().url.queryParameter("page"))
+                    assertEquals("2", chain.request().url().queryParameter("page"))
                     val unavailable = calls < 3
                     val body =
                         if (unavailable) """{"code":"upstream_unavailable","failure_reason":"resource_response_failed"}"""
@@ -174,7 +173,7 @@ class DramaDiscoveryTest {
                         .protocol(Protocol.HTTP_1_1)
                         .code(if (unavailable) 502 else 200)
                         .message("test")
-                        .body(body.toResponseBody())
+                        .body(ResponseBody.create(null, body))
                         .build()
                 }
                 .build()
@@ -197,7 +196,7 @@ class DramaDiscoveryTest {
                             .protocol(Protocol.HTTP_1_1)
                             .code(code)
                             .message("test")
-                            .body("invalid response".toResponseBody())
+                            .body(ResponseBody.create(null, "invalid response"))
                             .build()
                     }
                     .build()

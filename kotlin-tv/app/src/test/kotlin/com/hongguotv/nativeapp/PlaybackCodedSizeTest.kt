@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,16 +33,16 @@ class PlaybackCodedSizeTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("fixture")
-            if (request.url.encodedPath == "/novel/player/video_model/v1/") {
-                response.code(200).body("""{"data":{"101":{"video_model":{"video_list":[
+            if (request.url().encodedPath() == "/novel/player/video_model/v1/") {
+                response.code(200).body(ResponseBody.create(null, """{"data":{"101":{"video_model":{"video_list":[
                   {"main_url":"https://cdn.example.test/high","video_meta":{"definition":"720p","codec_type":"h265","vwidth":720,"vheight":1280}},
                   {"main_url":"https://cdn.example.test/low","video_meta":{"definition":"480p","codec_type":"h265","vwidth":480,"vheight":854}}
-                ]}}}}""".toResponseBody()).build()
+                ]}}}}""")).build()
             } else {
-                requestedMedia += request.url.encodedPath
-                val bytes = if (request.url.encodedPath == "/high") video(1080, 1920) else video(480, 854)
+                requestedMedia += request.url().encodedPath()
+                val bytes = if (request.url().encodedPath() == "/high") video(1080, 1920) else video(480, 854)
                 response.code(206).header("Content-Range", "bytes 0-${bytes.lastIndex}/${bytes.size}")
-                    .body(bytes.toResponseBody()).build()
+                    .body(ResponseBody.create(null, bytes)).build()
             }
         }.build()
         val repo = ContentRepository(http, playbackSession = testPlaybackDeviceSession())
@@ -66,7 +66,7 @@ class PlaybackCodedSizeTest {
             val primaryRequested = CountDownLatch(1)
             val http = OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
-                val path = request.url.encodedPath
+                val path = request.url().encodedPath()
                 paths += path
                 val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("fixture")
                 if (path == "/high") {
@@ -74,21 +74,21 @@ class PlaybackCodedSizeTest {
                         primaryRequested.await(1, TimeUnit.SECONDS))
                 }
                 when {
-                    path.endsWith("/video_model/v1/") -> response.code(200).body("""
+                    path.endsWith("/video_model/v1/") -> response.code(200).body(ResponseBody.create(null, """
                         {"data":{"video_model":{"video_list":[{"vwidth":720,"vheight":1280,"codec_type":"h265","main_url":"https://cdn.example.test/low"}]}}}
-                    """.trimIndent().toResponseBody()).build()
+                    """.trimIndent())).build()
                     path.endsWith("/multi_video_model/v1/") -> {
                         assertEquals("Model lookup should finish before media preparation", 1L, primaryRequested.count)
-                        response.code(200).body("""
+                        response.code(200).body(ResponseBody.create(null, """
                             {"code":0,"data":{"video_model_data":{"101":{"video_model":{"video_list":[{"vwidth":1080,"vheight":1920,"codec_type":"h265","main_url":"https://cdn.example.test/high"}]}}}}}
-                        """.trimIndent().toResponseBody()).build()
+                        """.trimIndent())).build()
                     }
-                    path == "/high" && highWidth == null -> response.code(503).body("".toResponseBody()).build()
+                    path == "/high" && highWidth == null -> response.code(503).body(ResponseBody.create(null, "")).build()
                     else -> {
                         if (path == "/low") primaryRequested.countDown()
                         val bytes = if (path == "/high" && highWidth == 1080) video(1080, 1920) else video(720, 1280)
                         response.code(206).header("Content-Range", "bytes 0-${bytes.lastIndex}/${bytes.size}")
-                            .body(bytes.toResponseBody()).build()
+                            .body(ResponseBody.create(null, bytes)).build()
                     }
                 }
             }.build()
@@ -113,16 +113,16 @@ class PlaybackCodedSizeTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("fixture")
-            if (request.url.encodedPath == "/novel/player/video_model/v1/") {
-                response.code(200).body("""{"data":{"101":{"video_model":{"video_list":[
+            if (request.url().encodedPath() == "/novel/player/video_model/v1/") {
+                response.code(200).body(ResponseBody.create(null, """{"data":{"101":{"video_model":{"video_list":[
                   {"main_url":"https://cdn.example.test/high","video_meta":{"definition":"1080p","codec_type":"h265","vwidth":1080,"vheight":1920}},
                   {"main_url":"https://cdn.example.test/low","video_meta":{"definition":"540p","codec_type":"h265","vwidth":540,"vheight":960}}
-                ]}}}}""".toResponseBody()).build()
+                ]}}}}""")).build()
             } else {
-                requests += request.url.encodedPath
-                val bytes = if (request.url.encodedPath == "/high") video(highWidth, 1920) else video(540, 960)
+                requests += request.url().encodedPath()
+                val bytes = if (request.url().encodedPath() == "/high") video(highWidth, 1920) else video(540, 960)
                 response.code(206).header("Content-Range", "bytes 0-${bytes.lastIndex}/${bytes.size}")
-                    .body(bytes.toResponseBody()).build()
+                    .body(ResponseBody.create(null, bytes)).build()
             }
         }.build()
         run(http, ContentRepository(http, playbackSession = testPlaybackDeviceSession()), requests)

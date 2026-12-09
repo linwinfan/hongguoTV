@@ -8,7 +8,6 @@ import android.widget.ImageView
 import android.widget.TextView
 import com.hongguotv.core.*
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,14 +48,14 @@ class ProducerWorksDialogTest {
         val anchor = TextView(activity.get())
         activity.get().setContentView(anchor)
         val repo = ContentRepository(OkHttpClient.Builder().addInterceptor { chain ->
-            val path = chain.request().url.encodedPath
+            val path = chain.request().url().encodedPath()
             val answer = when {
                 "plan" in path -> """{"code":0,"data":[{"show_type":547,"video_data":[]}]}"""
                 "multi-detail" in path -> """{"code":0,"data":[{"book_id":"123","media_id":"456","author":"制作方甲"}]}"""
                 else -> """{"code":"search_rejected"}"""
             }
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(answer.toResponseBody()).build()
+                .body(ResponseBody.create(null, answer)).build()
         }.build())
         var selected: Series? = null
         val current = Series("123", "当前作品", "https://example.com/cover.jpg")

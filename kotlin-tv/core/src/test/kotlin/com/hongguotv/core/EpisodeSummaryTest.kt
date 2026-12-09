@@ -1,7 +1,6 @@
 package com.hongguotv.core
 
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
@@ -31,14 +30,14 @@ class EpisodeSummaryTest {
                         calls++
                         val request = chain.request()
                         val body =
-                            if (request.url.encodedPath.contains("subscribe/list"))
+                            if (request.url().encodedPath().contains("subscribe/list"))
                                 """{"code":0,"data":{"subscribe_items":[{"video_data":{"series_id":"123","title":"剧集"}}]}}"""
                             else {
                                 assertEquals(
                                     "/reading/bookapi/multi-detail/v1/",
-                                    request.url.encodedPath,
+                                    request.url().encodedPath(),
                                 )
-                                assertEquals("123", request.url.queryParameter("book_id"))
+                                assertEquals("123", request.url().queryParameter("book_id"))
                                 if (fail) throw java.io.IOException("offline")
                                 """{"code":0,"data":[{"book_id":"123","drama_chapter_number":"80"}]}"""
                             }
@@ -47,7 +46,7 @@ class EpisodeSummaryTest {
                             .protocol(Protocol.HTTP_1_1)
                             .code(200)
                             .message("OK")
-                            .body(body.toResponseBody())
+                            .body(ResponseBody.create(null, body))
                             .build()
                     }
                     .build()

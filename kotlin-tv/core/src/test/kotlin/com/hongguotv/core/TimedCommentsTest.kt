@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hongguotv.core
 
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -31,15 +31,15 @@ class TimedCommentsTest {
         val cursors = mutableListOf<String>()
         val http = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            assertEquals("333", request.url.queryParameter("device_id"))
-            assertEquals("444", request.url.queryParameter("iid"))
-            assertEquals("74332", request.url.queryParameter("version_code"))
-            assertEquals("7.4.3.32", request.url.queryParameter("version_name"))
+            assertEquals("333", request.url().queryParameter("device_id"))
+            assertEquals("444", request.url().queryParameter("iid"))
+            assertEquals("74332", request.url().queryParameter("version_code"))
+            assertEquals("7.4.3.32", request.url().queryParameter("version_name"))
             assertTrue(request.header("User-Agent")!!.contains("74332"))
             assertEquals("ttreq=anonymous-test", request.header("Cookie"))
             assertFalse(request.header("X-Argus").isNullOrBlank())
             val buffer = okio.Buffer()
-            request.body!!.writeTo(buffer)
+            request.body()!!.writeTo(buffer)
             val encoded = buffer.readByteArray()
             val digest = java.security.MessageDigest.getInstance("MD5").digest(encoded)
                 .joinToString("") { "%02X".format(it.toInt() and 255) }
@@ -52,7 +52,7 @@ class TimedCommentsTest {
                 .put("common_list_info", JSONObject().put("cursor", "next-window").put("has_more", true))
                 .put("data_list", JSONArray()))
             okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
-                .body(result.toString().toResponseBody()).build()
+                .body(ResponseBody.create(null, result.toString())).build()
         }.build()
         val timed = TimedComments(http, session)
         val first = timed.read("123456", "234567", 0, 90000)

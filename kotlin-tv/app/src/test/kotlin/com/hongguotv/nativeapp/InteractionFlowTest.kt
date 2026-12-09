@@ -11,7 +11,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,11 +105,11 @@ class InteractionFlowTest {
             set(account, "client", CloudAccountClient(OkHttpClient.Builder().addInterceptor { chain ->
                 if (fail) throw java.io.IOException("fixture unavailable")
                 val body = when {
-                    chain.request().url.encodedPath.contains("user/info") -> """{"code":0,"data":{"biz_user_id":"1","user_name":"测试"}}"""
-                    chain.request().url.encodedPath.contains("read_progress") -> """{"code":0,"video_data":[{"series_id":"123","vid":"456","vid_index":2,"current_play_time":12000}]}"""
+                    chain.request().url().encodedPath().contains("user/info") -> """{"code":0,"data":{"biz_user_id":"1","user_name":"测试"}}"""
+                    chain.request().url().encodedPath().contains("read_progress") -> """{"code":0,"video_data":[{"series_id":"123","vid":"456","vid_index":2,"current_play_time":12000}]}"""
                     else -> """{"code":0,"data":[{"book_id":"123","book_name":"云端测试剧"}]}"""
                 }
-                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody()).build()
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(ResponseBody.create(null, body)).build()
             }.build()))
             val show = { account.javaClass.getDeclaredMethod("showHistory").apply { isAccessible = true }.invoke(account); Unit }
             test(account, show, { fail = it }, played)

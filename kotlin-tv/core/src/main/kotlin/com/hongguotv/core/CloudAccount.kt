@@ -5,10 +5,10 @@ package com.hongguotv.core
 // 账户云端数据访问：封装账户相关请求与返回数据。
 
 import java.io.IOException
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -72,8 +72,8 @@ internal class EmptyAccountResponseException(val detail: String) :
     IOException("账号接口返回空响应，请稍后重试")
 
 internal fun cloudResponse(response: okhttp3.Response): String {
-    if (!response.isSuccessful) throw IOException("账号请求失败（HTTP ${response.code}）")
-    val body = response.body ?: throw IOException("账号接口响应为空")
+    if (!response.isSuccessful) throw IOException("账号请求失败（HTTP ${response.code()}）")
+    val body = response.body() ?: throw IOException("账号接口响应为空")
     val limit = 2 * 1024 * 1024L
     if (body.contentLength() > limit) throw IOException("账号接口响应过大")
     val out = java.io.ByteArrayOutputStream()
@@ -88,8 +88,8 @@ internal fun cloudResponse(response: okhttp3.Response): String {
     if (bytes.size > limit) throw IOException("账号接口响应过大")
     val text = String(bytes, Charsets.UTF_8)
     if (text.isBlank()) {
-        val protocol = if (response.protocol == okhttp3.Protocol.HTTP_2) "h2" else "h1"
-        throw EmptyAccountResponseException("HTTP ${response.code}/${bytes.size}B/$protocol")
+        val protocol = if (response.protocol() == okhttp3.Protocol.HTTP_2) "h2" else "h1"
+        throw EmptyAccountResponseException("HTTP ${response.code()}/${bytes.size}B/$protocol")
     }
     return text
 }
@@ -144,7 +144,7 @@ class CloudAccountClient(private val http: OkHttpClient) {
         val request = Request.Builder().url(signed.url).header("Cookie", credentials.cookie)
         signed.headers.forEach { (k, v) -> request.header(k, v) }
         if (wireBody != null)
-            request.post(wireBody.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            request.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8")!!, wireBody))
         if (gzip) request.header("Content-Encoding", "gzip")
         val transport =
             if (path == "/reading/bookapi/bookshelf/video/update/v1/")

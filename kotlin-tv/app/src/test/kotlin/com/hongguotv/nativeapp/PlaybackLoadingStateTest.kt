@@ -3,7 +3,7 @@ package com.hongguotv.nativeapp
 
 import android.os.Handler
 import android.os.Looper
-import androidx.media3.common.Player
+import com.google.android.exoplayer2.Player
 import org.robolectric.Shadows.shadowOf
 import java.util.concurrent.TimeUnit
 import android.view.View

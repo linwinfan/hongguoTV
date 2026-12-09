@@ -82,11 +82,12 @@ class ArtworkLoader(context: Context) {
     // This client owns its dispatcher and pool; cancelling artwork never cancels video or catalog
     // calls.
     private val http =
+        NetTls.configure(
         OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .callTimeout(12, TimeUnit.SECONDS)
-            .build()
+            ).build()
     private val workers =
         Executors.newFixedThreadPool(if (lowRam) 1 else 2) { runnable ->
             Thread(runnable, "hongguotv-artwork").apply { priority = Thread.NORM_PRIORITY - 1 }
@@ -277,7 +278,7 @@ class ArtworkLoader(context: Context) {
         synchronized(signal) { if (jobs.isNotEmpty()) return }
         com.hongguotv.core.RequestScope.execute(http.newCall(Request.Builder().url(url).build())) { response ->
             if (!response.isSuccessful) return@execute
-            val body = response.body ?: return@execute
+            val body = response.body() ?: return@execute
             if (body.contentLength() > MAX_BYTES) return@execute
             val bytes = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
@@ -314,9 +315,9 @@ class ArtworkLoader(context: Context) {
         // TLS socket pool disposal can block and must not happen on the UI thread.
         Thread(
                 {
-                    http.dispatcher.cancelAll()
-                    http.connectionPool.evictAll()
-                    http.dispatcher.executorService.shutdown()
+                    http.dispatcher().cancelAll()
+                    http.connectionPool().evictAll()
+                    http.dispatcher().executorService()?.shutdown()
                 },
                 "hongguotv-artwork-cleanup",
             )
@@ -396,7 +397,7 @@ class ArtworkLoader(context: Context) {
                         return null
                     }
                     call.execute().use { response ->
-                        val body = response.body ?: return null
+                        val body = response.body() ?: return null
                         if (!response.isSuccessful || body.contentLength() > MAX_BYTES) return null
                         val out = ByteArrayOutputStream()
                         val buffer = ByteArray(8192)

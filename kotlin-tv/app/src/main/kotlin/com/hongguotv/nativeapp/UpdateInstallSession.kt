@@ -10,11 +10,23 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import java.io.File
 
 /** 将已校验安装包交给系统会话，避免依赖厂商安装器组件名及外部文件读取权限。 */
 internal object UpdateInstallSession {
     fun submit(context: Context, apk: File): Int {
+        // 4.4: PackageInstaller 会话不可用，退 FileProvider + ACTION_VIEW 常规安装；无会话返回 -1。
+        if (Build.VERSION.SDK_INT < 21) {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                },
+            )
+            return -1
+        }
         val installer = context.packageManager.packageInstaller
         val preferences = context.getSharedPreferences("update_install_session", 0)
         val previous = preferences.getInt("active", -1)
@@ -72,7 +84,8 @@ class UpdateInstallResultActivity : Activity() {
             val opened = confirmation != null && runCatching { startActivity(confirmation) }.isSuccess
             if (!opened) {
                 preferences.edit().remove("active").apply()
-                runCatching { packageManager.packageInstaller.abandonSession(id) }
+                // 4.4: 会话仅存在于 21+，此处无需也无法清理会话。
+                if (Build.VERSION.SDK_INT >= 21) runCatching { packageManager.packageInstaller.abandonSession(id) }
                 val message = "系统安装会话无法打开确认页，请返回更新页选择常规安装或保存安装包"
                 preferences.edit().putString("result_text", message).apply()
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()

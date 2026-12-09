@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hongguotv.core
 
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.HttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -42,8 +42,8 @@ internal object PlaybackModels {
         }
         return url(value)?.takeIf { it.startsWith("https://") }
     }
-    private fun url(raw: String): String? = cleanUrl(raw).trim().toHttpUrlOrNull()?.takeIf {
-        it.username.isEmpty() && it.password.isEmpty()
+    private fun url(raw: String): String? = HttpUrl.parse(cleanUrl(raw).trim())?.takeIf {
+        it.username().isEmpty() && it.password().isEmpty()
     }?.toString()
 
     fun candidates(model: JSONObject): List<StreamInfo> = renditions(model).map {

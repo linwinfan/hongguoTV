@@ -24,8 +24,9 @@ android {
         applicationId = "com.hongguotv.nativeapp"
         testInstrumentationRunner = "com.hongguotv.nativeapp.LivePlaybackInstrumentation"
         manifestPlaceholders["appLabel"] = "hongguoTV"
-        minSdk = 21
-        if (!legacyAudio) minSdk = 23
+        minSdk = 19
+        if (!legacyAudio) minSdk = 19
+        multiDexEnabled = true
         buildConfigField("boolean", "LEGACY_AUDIO", legacyAudio.toString())
         targetSdk = 36
         versionCode = System.getenv("HONGGUOTV_VERSION_CODE")?.toInt() ?: 54
@@ -45,7 +46,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             // API 21/22 cases run in the compatibility build; the platform APK cannot install there.
-            if (!legacyAudio) it.systemProperty("robolectric.enabledSdks", (23..36).joinToString(","))
+            if (!legacyAudio) it.systemProperty("robolectric.enabledSdks", (19..36).joinToString(","))
             it.systemProperty(
                 "robolectric.dependency.repo.url",
                 "https://repo.maven.apache.org/maven2",
@@ -86,18 +87,19 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:3.12.13")
     testImplementation("org.robolectric:robolectric:4.14.1") {
         // API 23 tests use legacy graphics, without the cross-platform native renderer.
         exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
     }
     implementation("androidx.core:core:1.8.0")
+    implementation("androidx.multidex:multidex:2.0.1")
     implementation("com.google.zxing:core:3.5.3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:3.12.13")
     if (legacyAudio) implementation(project(":decoder-ffmpeg"))
     implementation(project(":core")) { exclude(group = "org.json") }
-    implementation("androidx.media3:media3-exoplayer:1.8.0")
-    implementation("androidx.media3:media3-exoplayer-hls:1.8.0")
-    implementation("androidx.media3:media3-ui:1.8.0")
+    implementation("com.google.android.exoplayer:exoplayer-core:2.18.7")
+    implementation("com.google.android.exoplayer:exoplayer-hls:2.18.7")
+    implementation("com.google.android.exoplayer:exoplayer-ui:2.18.7")
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hongguotv.core
 
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -53,10 +53,10 @@ class SignerV5Test {
         val signer = Signer({ 1800000000000 }, random = { 0.5 }, processNonce = "synthetic", mobileV5 = true)
         for (ts in 1800000000..1800000031) {
             val request = signer.signPlayback("https://example.test/model", first, body, ts.toLong()*1000)
-            val url = request.url.toHttpUrl()
+            val url = HttpUrl.parse(request.url)!!
             assertNull(url.queryParameter("ts"))
             first.filterKeys { it != "_rticket" }.forEach { (k,v) -> assertEquals(v, url.queryParameter(k)) }
-            assertEquals(0, signer.branch(url.encodedQuery!!, body, ts))
+            assertEquals(0, signer.branch(url.encodedQuery()!!, body, ts))
             assertEquals(ts.toString(), request.headers["x-khronos"])
             assertEquals(digest("MD5", body).hex().uppercase(), request.headers["x-ss-stub"])
             assertArrayEquals(body, request.body)

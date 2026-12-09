@@ -3,10 +3,10 @@
 // and the registration half of rust/src/device/crypto.rs; GPL-3.0-only.
 package com.hongguotv.core
 
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.security.SecureRandom
@@ -139,7 +139,7 @@ internal class DeviceRegistrar(
             .header("content-type", "application/octet-stream;tt-data=a")
             .header("user-agent", di.userAgent)
             .header("connection", "Keep-Alive")
-            .post(ttEncrypt(gzip(body.toString().toByteArray()), randomBytes(32)).toRequestBody("application/octet-stream".toMediaType()))
+            .post(RequestBody.create(MediaType.parse("application/octet-stream")!!, ttEncrypt(gzip(body.toString().toByteArray()), randomBytes(32))))
             .build()
         val raw = execute(http, request)
         val parsed = playbackJson(raw.toString(Charsets.UTF_8), "device-register")
@@ -181,7 +181,7 @@ internal class DeviceRegistrar(
                     .url("https://reading.snssdk.com/reading/crypt/registerkey?$parts")
                     .header("User-Agent", PKG_NAME)
                     .header("Content-Encoding", "gzip")
-                    .post(payload.toRequestBody("application/octet-stream".toMediaType()))
+                    .post(RequestBody.create(MediaType.parse("application/octet-stream")!!, payload))
                     .build()
                 val signed = PlayerSigner.registrationHeaders(parts, payload)
                 val builder = request.newBuilder()
@@ -201,10 +201,10 @@ internal class DeviceRegistrar(
 
     private fun execute(http: OkHttpClient, request: Request): ByteArray =
         RequestScope.execute(http.newCall(request)) { response ->
-            if (response.code == 401 || response.code == 403 || response.code == 10001 || response.code == 10002)
-                throw DeviceRejectedException("设备注册被拒绝（HTTP ${response.code}）")
-            if (!response.isSuccessful) throw java.io.IOException("设备注册请求失败（HTTP ${response.code}）")
-            val body = response.body ?: throw java.io.IOException("设备注册响应为空")
+            if (response.code() == 401 || response.code() == 403 || response.code() == 10001 || response.code() == 10002)
+                throw DeviceRejectedException("设备注册被拒绝（HTTP ${response.code()}）")
+            if (!response.isSuccessful) throw java.io.IOException("设备注册请求失败（HTTP ${response.code()}）")
+            val body = response.body() ?: throw java.io.IOException("设备注册响应为空")
             val input = body.byteStream(); val out = ByteArrayOutputStream(); val buffer = ByteArray(8192)
             while (out.size() <= 4 * 1024 * 1024) { val n = input.read(buffer); if (n < 0) break; out.write(buffer, 0, n) }
             if (out.size() > 4 * 1024 * 1024) throw java.io.IOException("设备注册响应过大")

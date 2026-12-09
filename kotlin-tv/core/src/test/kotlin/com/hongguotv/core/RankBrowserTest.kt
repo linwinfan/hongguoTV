@@ -4,7 +4,7 @@ import java.io.IOException
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -40,14 +40,14 @@ class RankBrowserTest {
                     .addInterceptor { chain ->
                         val request = chain.request()
                         requests++
-                        assertEquals("/rank/${board.route}", request.url.encodedPath)
-                        val p = request.url.queryParameter("page")!!.toInt()
+                        assertEquals("/rank/${board.route}", request.url().encodedPath())
+                        val p = request.url().queryParameter("page")!!.toInt()
                         Response.Builder()
                             .request(request)
                             .protocol(Protocol.HTTP_1_1)
                             .code(200)
                             .message("OK")
-                            .body(page(board, p).toResponseBody())
+                            .body(ResponseBody.create(null, page(board, p)))
                             .build()
                     }
                     .build()
@@ -75,13 +75,13 @@ class RankBrowserTest {
             OkHttpClient.Builder()
                 .addInterceptor { chain ->
                     val request = chain.request()
-                    if (request.url.queryParameter("page") == "2") throw IOException("offline")
+                    if (request.url().queryParameter("page") == "2") throw IOException("offline")
                     Response.Builder()
                         .request(request)
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
-                        .body(page(RankBoard.ALL, 1).toResponseBody())
+                        .body(ResponseBody.create(null, page(RankBoard.ALL, 1)))
                         .build()
                 }
                 .build()
@@ -96,7 +96,7 @@ class RankBrowserTest {
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
-                        .body(page(RankBoard.ALL, 1, 6).toResponseBody())
+                        .body(ResponseBody.create(null, page(RankBoard.ALL, 1, 6)))
                         .build()
                 }
                 .build()

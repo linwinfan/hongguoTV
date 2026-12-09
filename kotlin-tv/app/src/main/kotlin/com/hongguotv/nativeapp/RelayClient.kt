@@ -2,10 +2,10 @@
 package com.hongguotv.nativeapp
 
 import android.content.Context
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -42,7 +42,7 @@ internal class RelayClient(
     private val host: String,
     private val token: String = "",
 ) {
-    private val json = "application/json; charset=utf-8".toMediaType()
+    private val json = MediaType.parse("application/json; charset=utf-8")!!
 
     /** 带默认端口补全的规范化地址；不合法返回 null（交由调用方提示）。 */
     companion object {
@@ -66,7 +66,7 @@ internal class RelayClient(
         val builder = Request.Builder().url("http://$host$path")
         if (token.isNotBlank()) builder.header("X-Relay-Token", token)
         when {
-            body != null -> builder.post(body.toString().toRequestBody(json))
+            body != null -> builder.post(RequestBody.create(json, body.toString()))
             method == "DELETE" -> builder.delete()
         }
         return builder.build()
@@ -78,11 +78,11 @@ internal class RelayClient(
                 if (!response.isSuccessful) {
                     android.util.Log.w(
                         "HongguoTV",
-                        "relay $method $path → HTTP ${response.code}",
+                        "relay $method $path → HTTP ${response.code()}",
                     )
                     return null
                 }
-                val text = response.body?.string() ?: return null
+                val text = response.body()?.string() ?: return null
                 if (text.isBlank()) null else JSONObject(text)
             }
         } catch (problem: Exception) {
@@ -107,10 +107,10 @@ internal class RelayClient(
         fun post(): Pair<Int, JSONObject?> =
             try {
                 longCall.newCall(request("/session", body = payload)).execute().use { response ->
-                    val text = response.body?.string()
+                    val text = response.body()?.string()
                     val parsed =
                         text?.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
-                    response.code to parsed
+                    response.code() to parsed
                 }
             } catch (problem: Exception) {
                 android.util.Log.w(

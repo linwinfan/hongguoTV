@@ -73,9 +73,9 @@ class RemoteVideo(private val http: OkHttpClient, info: StreamInfo) : Closeable 
     }
 
     private fun rangeSize(response: Response, start: Long, end: Long, expectedTotal: Long): Pair<Int, Long> {
-        if (response.code != 206) {
-            val retryable = response.code in 500..599 && response.header("Retry-After").isNullOrBlank()
-            throw RangeHttpFailure(response.code, retryable)
+        if (response.code() != 206) {
+            val retryable = response.code() in 500..599 && response.header("Retry-After").isNullOrBlank()
+            throw RangeHttpFailure(response.code(), retryable)
         }
         val match =
             Regex("bytes (\\d+)-(\\d+)/(\\d+)")
@@ -95,7 +95,7 @@ class RemoteVideo(private val http: OkHttpClient, info: StreamInfo) : Closeable 
         try {
             return RequestScope.execute(call) { response ->
                 val (n, full) = rangeSize(response, start, end, expectedTotal)
-                val body = response.body ?: throw IOException("视频分段为空")
+                val body = response.body() ?: throw IOException("视频分段为空")
                 val bytes = body.source().readByteArray(n.toLong())
                 Range(bytes, full)
             }
@@ -113,7 +113,7 @@ class RemoteVideo(private val http: OkHttpClient, info: StreamInfo) : Closeable 
         try {
             return RequestScope.execute(call) { response ->
                 val (size, full) = rangeSize(response, 0, 256 * 1024 - 1, total)
-                val source = (response.body ?: throw IOException("视频分段为空")).source()
+                val source = (response.body() ?: throw IOException("视频分段为空")).source()
                 val first = source.readByteArray(minOf(initialBytes, size).toLong())
                 val needed = minOf(MediaCrypto.headerEnd(first, full), size)
                 val bytes =
@@ -249,7 +249,7 @@ class RemoteVideo(private val http: OkHttpClient, info: StreamInfo) : Closeable 
         private val response: Response,
         private var remaining: Int,
     ) : Closeable {
-        private val input = (response.body ?: throw IOException("视频分段为空")).byteStream()
+        private val input = (response.body() ?: throw IOException("视频分段为空")).byteStream()
         private var released = false
 
         fun read(target: ByteArray, count: Int): Int {

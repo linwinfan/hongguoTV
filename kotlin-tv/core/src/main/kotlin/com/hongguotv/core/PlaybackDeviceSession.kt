@@ -17,7 +17,7 @@ class PlaybackDeviceSession(
         // Registration has no account cookies. Cancellation belongs to the requesting work scope.
         val transport = http.newBuilder().cookieJar(CookieJar.NO_COOKIES).build()
         RequestScope.execute(transport.newCall(request)) { response ->
-            if (!response.isSuccessful) throw ContentHttpException(response.code)
+            if (!response.isSuccessful) throw ContentHttpException(response.code())
             val text = try { cloudResponse(response) } catch (empty: EmptyAccountResponseException) {
                 throw EmptyPlaybackResponseException("register-empty ${empty.detail}")
             }

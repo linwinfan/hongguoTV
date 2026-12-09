@@ -1,6 +1,6 @@
 package com.hongguotv.nativeapp
 
-import androidx.media3.common.PlaybackException
+import com.google.android.exoplayer2.PlaybackException
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

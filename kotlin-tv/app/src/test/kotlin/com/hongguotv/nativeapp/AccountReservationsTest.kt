@@ -7,7 +7,6 @@ import com.hongguotv.core.*
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +52,7 @@ class AccountReservationsTest {
             val http =
                 OkHttpClient.Builder()
                     .addInterceptor { chain ->
-                        if (chain.request().url.queryParameter("is_online") == "true")
+                        if (chain.request().url().queryParameter("is_online") == "true")
                             throw java.io.IOException("test unavailable")
                         Response.Builder()
                             .request(chain.request())
@@ -61,8 +60,10 @@ class AccountReservationsTest {
                             .code(200)
                             .message("OK")
                             .body(
-                                """{"code":0,"data":{"subscribe_items":[{"subscribe_data":{"series_id":"123","title":"待上线测试剧"}}]}}"""
-                                    .toResponseBody()
+                                ResponseBody.create(
+                                    null,
+                                    """{"code":0,"data":{"subscribe_items":[{"subscribe_data":{"series_id":"123","title":"待上线测试剧"}}]}}""",
+                                )
                             )
                             .build()
                     }
@@ -106,7 +107,7 @@ class AccountReservationsTest {
             var writes = 0
             var reads = 0
             val http = OkHttpClient.Builder().addInterceptor { chain ->
-                val body = if (chain.request().method == "POST") {
+                val body = if (chain.request().method() == "POST") {
                     writes++
                     """{"code":0}"""
                 } else {
@@ -115,7 +116,7 @@ class AccountReservationsTest {
                     else """{"code":0,"data":{"subscribe_items":[{"subscribe_data":{"series_id":"123","title":"待上线测试剧"}}]}}"""
                 }
                 Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                    .code(200).message("OK").body(body.toResponseBody()).build()
+                    .code(200).message("OK").body(ResponseBody.create(null, body)).build()
             }.build()
             set(account, "client", CloudAccountClient(http))
             set(account, "credentials", AccountCredentials("test-only"))
@@ -150,13 +151,13 @@ class AccountReservationsTest {
                 OkHttpClient.Builder()
                     .addInterceptor { chain ->
                         calls++
-                        if (chain.request().method == "POST") writes++
+                        if (chain.request().method() == "POST") writes++
                         Response.Builder()
                             .request(chain.request())
                             .protocol(Protocol.HTTP_1_1)
                             .code(200)
                             .message("OK")
-                            .body("""{"code":0}""".toResponseBody())
+                            .body(ResponseBody.create(null, """{"code":0}"""))
                             .build()
                     }
                     .build()

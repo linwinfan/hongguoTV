@@ -4,7 +4,6 @@ package com.hongguotv.nativeapp
 import android.app.Activity
 import com.hongguotv.core.*
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,7 +58,7 @@ class FeedStartupCacheTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             requests++
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200)
-                .message("fixture").body(feedResponse(listOf("101")).toResponseBody()).build()
+                .message("fixture").body(ResponseBody.create(null, feedResponse(listOf("101")))).build()
         }.build()
         val backend = PublicFeedBackend(720, http = http, startupCache = cache, playbackSession = session())
         try {
@@ -85,9 +84,9 @@ class FeedStartupCacheTest {
         var requests = 0
         fun transport() = OkHttpClient.Builder().addInterceptor { chain ->
             requests++
-            val offset = chain.request().url.queryParameter("offset")?.toInt() ?: 0
+            val offset = chain.request().url().queryParameter("offset")?.toInt() ?: 0
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200)
-                .message("fixture").body(feedResponse(if(offset == 0) listOf("101", "202") else listOf("303")).toResponseBody()).build()
+                .message("fixture").body(ResponseBody.create(null, feedResponse(if(offset == 0) listOf("101", "202") else listOf("303")))).build()
         }.build()
         try {
             val displayed = mutableListOf<String>()
@@ -212,15 +211,15 @@ class FeedStartupCacheTest {
                 .addInterceptor { chain ->
                     val req = chain.request()
                     // 旧版未压缩协议单独拒绝；统计当前播放模型与视频分段请求。
-                    if (req.url.encodedPath.startsWith("/novel/player/video_model/") && req.header("Content-Encoding") != "gzip")
+                    if (req.url().encodedPath().startsWith("/novel/player/video_model/") && req.header("Content-Encoding") != "gzip")
                         return@addInterceptor Response.Builder()
                             .request(req)
                             .protocol(Protocol.HTTP_1_1)
                             .code(200)
                             .message("test")
-                            .body("""{"code":100103,"message":"PARAM_INVALID","data":null}""".toResponseBody())
+                            .body(ResponseBody.create(null, """{"code":100103,"message":"PARAM_INVALID","data":null}"""))
                             .build()
-                    paths += req.url.encodedPath
+                    paths += req.url().encodedPath()
                     val builder =
                         Response.Builder().request(req).protocol(Protocol.HTTP_1_1).message("test")
                     if (req.header("Range") != null) {
@@ -230,18 +229,18 @@ class FeedStartupCacheTest {
                         builder
                             .code(206)
                             .header("Content-Range", "bytes ${limits[0]}-${limits[1]}/${file.size}")
-                            .body(file.copyOfRange(limits[0], limits[1] + 1).toResponseBody())
+                            .body(ResponseBody.create(null, file.copyOfRange(limits[0], limits[1] + 1)))
                             .build()
                     } else {
                         val json =
-                            when (req.url.encodedPath) {
+                            when (req.url().encodedPath()) {
                                 "/detail" ->
                                     """<script>_ROUTER_DATA={"loaderData":{"detail_page":{"seriesDetail":{"series_id":"101","series_title":"缓存作品","vid_list":["10101","10102"]}}}};</script>"""
                                 "/novel/player/video_model/v1/" ->
                                     """{"data":{"10101":{"video_model":{"video_list":[{"main_url":"https://example.test/video","video_meta":{"definition":"720p","codec_type":"h264","vwidth":720,"vheight":1280},"encrypt_info":{"encrypt":false}}]}}}}"""
                                 else -> error("Unexpected request")
                             }
-                        builder.code(200).body(json.toResponseBody()).build()
+                        builder.code(200).body(ResponseBody.create(null, json)).build()
                     }
                 }
                 .build()
@@ -290,23 +289,23 @@ class FeedStartupCacheTest {
             OkHttpClient.Builder()
                 .addInterceptor { chain ->
                     val req = chain.request()
-                    val requestBytes = okio.Buffer().also { req.body?.writeTo(it) }.readByteArray()
+                    val requestBytes = okio.Buffer().also { req.body()?.writeTo(it) }.readByteArray()
                     val requestBody = if (req.header("Content-Encoding") == "gzip")
                         java.util.zip.GZIPInputStream(requestBytes.inputStream()).reader().readText()
                     else requestBytes.toString(Charsets.UTF_8)
-                    if (req.url.toString().contains("99999") || requestBody.contains("99999"))
+                    if (req.url().toString().contains("99999") || requestBody.contains("99999"))
                         throw com.hongguotv.core.EmptyPlaybackResponseException("fixture-stale-hint")
                     // 旧版未压缩协议单独拒绝；统计当前播放模型与视频分段请求。
-                    if (req.url.queryParameter("video_id") == "99999" ||
-                        (req.url.encodedPath.startsWith("/novel/player/video_model/") && req.header("Content-Encoding") != "gzip"))
+                    if (req.url().queryParameter("video_id") == "99999" ||
+                        (req.url().encodedPath().startsWith("/novel/player/video_model/") && req.header("Content-Encoding") != "gzip"))
                         return@addInterceptor Response.Builder()
                             .request(req)
                             .protocol(Protocol.HTTP_1_1)
                             .code(200)
                             .message("test")
-                            .body("""{"code":100103,"message":"PARAM_INVALID","data":null}""".toResponseBody())
+                            .body(ResponseBody.create(null, """{"code":100103,"message":"PARAM_INVALID","data":null}"""))
                             .build()
-                    paths += req.url.encodedPath
+                    paths += req.url().encodedPath()
                     val builder =
                         Response.Builder().request(req).protocol(Protocol.HTTP_1_1).message("test")
                     if (req.header("Range") != null) {
@@ -316,18 +315,18 @@ class FeedStartupCacheTest {
                         builder
                             .code(206)
                             .header("Content-Range", "bytes ${limits[0]}-${limits[1]}/${file.size}")
-                            .body(file.copyOfRange(limits[0], limits[1] + 1).toResponseBody())
+                            .body(ResponseBody.create(null, file.copyOfRange(limits[0], limits[1] + 1)))
                             .build()
                     } else {
                         val json =
-                            when (req.url.encodedPath) {
+                            when (req.url().encodedPath()) {
                                 "/detail" ->
                                     """<script>_ROUTER_DATA={"loaderData":{"detail_page":{"seriesDetail":{"series_id":"101","series_title":"缓存作品","vid_list":["10101","10102"]}}}};</script>"""
                                 "/novel/player/video_model/v1/" ->
                                     """{"data":{"10101":{"video_model":{"video_list":[{"main_url":"https://example.test/video","video_meta":{"definition":"720p","codec_type":"h264","vwidth":720,"vheight":1280},"encrypt_info":{"encrypt":false}}]}}}}"""
                                 else -> throw EmptyPlaybackResponseException("fixture-stale-hint")
                             }
-                        builder.code(200).body(json.toResponseBody()).build()
+                        builder.code(200).body(ResponseBody.create(null, json)).build()
                     }
                 }
                 .build()
@@ -367,14 +366,14 @@ class FeedStartupCacheTest {
         val paths = mutableListOf<String>()
         val transport = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            paths += request.url.encodedPath
-            val body = when (request.url.encodedPath) {
+            paths += request.url().encodedPath()
+            val body = when (request.url().encodedPath()) {
                 "/detail" ->
                     """<script>_ROUTER_DATA={"loaderData":{"detail_page":{"seriesDetail":{"series_id":"101","series_title":"缓存作品","vid_list":["10101","10102"]}}}};</script>"""
                 else -> ""
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                .code(200).message("OK").body(body.toResponseBody()).build()
+                .code(200).message("OK").body(ResponseBody.create(null, body)).build()
         }.build()
         try {
             PublicFeedBackend(720, http = transport, startupCache = cache, playbackSession = testPlaybackDeviceSession()).use { backend ->

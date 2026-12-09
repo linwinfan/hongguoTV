@@ -3,7 +3,6 @@ package com.hongguotv.core
 import java.io.IOException
 import java.util.zip.GZIPInputStream
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -27,7 +26,7 @@ class RelatedWorksTest {
                     .protocol(Protocol.HTTP_1_1)
                     .code(200)
                     .message("OK")
-                    .body(answer(chain.request()).toResponseBody())
+                    .body(ResponseBody.create(null, answer(chain.request())))
                     .build()
             }
             .build()
@@ -215,10 +214,10 @@ class RelatedWorksTest {
         val repository =
             ContentRepository(
                 http { request ->
-                    assertEquals("/reading/bookapi/plan/v:version/", request.url.encodedPath)
-                    assertEquals("10", request.url.queryParameter("scene"))
-                    assertEquals("detail_page_more_related", request.url.queryParameter("from"))
-                    assertEquals("111", request.url.queryParameter("book_id"))
+                    assertEquals("/reading/bookapi/plan/v:version/", request.url().encodedPath())
+                    assertEquals("10", request.url().queryParameter("scene"))
+                    assertEquals("detail_page_more_related", request.url().queryParameter("from"))
+                    assertEquals("111", request.url().queryParameter("book_id"))
                     calls++
                     if (calls == 1) "" else data
                 }
@@ -252,15 +251,15 @@ class RelatedWorksTest {
             CloudAccountClient(
                 http { request ->
                     calls++
-                    assertEquals("POST", request.method)
+                    assertEquals("POST", request.method())
                     assertEquals(
                         "/reading/bookapi/search/uncover_subscribe/v1/",
-                        request.url.encodedPath,
+                        request.url().encodedPath(),
                     )
                     assertEquals("sessionid=test-only", request.header("Cookie"))
                     assertEquals("gzip", request.header("Content-Encoding"))
                     val buffer = okio.Buffer()
-                    request.body!!.writeTo(buffer)
+                    request.body()!!.writeTo(buffer)
                     val bytes = buffer.readByteArray()
                     val json =
                         JSONObject(GZIPInputStream(bytes.inputStream()).bufferedReader().readText())

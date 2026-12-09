@@ -6,11 +6,12 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.media3.common.*
-import androidx.media3.exoplayer.DecoderCounters
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.ui.PlayerView
+import com.google.android.exoplayer2.*
+import com.google.android.exoplayer2.ExoPlayer
+import com.google.android.exoplayer2.video.VideoSize
+import com.google.android.exoplayer2.decoder.DecoderCounters
+import com.google.android.exoplayer2.source.MediaSource
+import com.google.android.exoplayer2.ui.PlayerView
 import com.hongguotv.core.*
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
@@ -22,7 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,7 +36,7 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26], qualifiers = "w960dp-h540dp-land-mdpi")
 @LooperMode(LooperMode.Mode.PAUSED)
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 class PlaybackQueueTest {
     private fun get(target: Any, name: String) =
         target.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(target)
@@ -81,13 +82,20 @@ class PlaybackQueueTest {
             Proxy.newProxyInstance(
                 ExoPlayer::class.java.classLoader,
                 arrayOf(ExoPlayer::class.java),
-            ) { _, method, args ->
+            ) { self, method, args ->
                 calls += method.name
                 when (method.name) {
                     "getApplicationLooper" -> android.os.Looper.getMainLooper()
                     "getAvailableCommands" -> Player.Commands.Builder().add(Player.COMMAND_SET_VIDEO_SURFACE).build()
                     "isCommandAvailable" -> args!![0] == Player.COMMAND_SET_VIDEO_SURFACE
                     "getVideoSize" -> VideoSize.UNKNOWN
+                    "getTimeline" -> com.google.android.exoplayer2.Timeline.EMPTY
+                    "getCurrentTimeline" -> com.google.android.exoplayer2.Timeline.EMPTY
+                    // 2.18 的 PlayerControlView 依赖 addListener 立即回调 onTimelineChanged 填充 timeline 字段。
+                    "addListener" -> {
+                        runCatching { (args!![0] as com.google.android.exoplayer2.Player.Listener).onTimelineChanged(com.google.android.exoplayer2.Timeline.EMPTY, 0) }
+                        null
+                    }
                     "getCurrentMediaItem" -> items.getOrNull(index)
                     "getMediaItemCount" -> items.size
                     "getCurrentMediaItemIndex" -> index
@@ -201,7 +209,7 @@ class PlaybackQueueTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             requests.incrementAndGet()
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                .code(200).message("OK").body("""{"code":0,"data":[]}""".toResponseBody()).build()
+                .code(200).message("OK").body(ResponseBody.create(null, """{"code":0,"data":[]}""")).build()
         }.build()
         set(activity, "workJob", job)
         set(activity, "repository", ContentRepository(http))
@@ -359,12 +367,8 @@ class PlaybackQueueTest {
         KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_HDMI,
     )
 
-    @Test
-    fun episodePlayerPreloadsSamplesOfTheQueuedMediaItem() = fixture { activity, _, _, _ ->
-        set(activity, "player", null)
-        val player = invoke(activity, "ensurePlayer") as ExoPlayer
-        assertEquals(2_000_000L, player.preloadConfiguration.targetPreloadDurationUs)
-    }
+    // TODO(minSdk19): ExoPlayer 2.18.7 无 preloadConfiguration（DefaultPreloadManager 不存在），
+    // episodePlayerPreloadsSamplesOfTheQueuedMediaItem 预加载断言降级删除。
 
     @Test
     fun overloadedSoftwareDecoderResumesTheSameEpisodeAtALowerQuality() = fixture { activity, fake, library, opened ->
@@ -1132,17 +1136,17 @@ class PlaybackQueueTest {
             val root = (get(activity, "repository") as ContentRepository).http
             val transport = invoke(activity, "newPrefetchTransport") as OkHttpClient
             try {
-                assertSame(root.cookieJar, transport.cookieJar)
-                assertEquals(root.connectTimeoutMillis, transport.connectTimeoutMillis)
-                assertEquals(root.readTimeoutMillis, transport.readTimeoutMillis)
-                assertEquals(root.callTimeoutMillis, transport.callTimeoutMillis)
-                assertNotSame(root.dispatcher, transport.dispatcher)
-                assertNotSame(root.connectionPool, transport.connectionPool)
-                transport.dispatcher.cancelAll()
-                assertFalse(root.dispatcher.executorService.isShutdown)
+                assertSame(root.cookieJar(), transport.cookieJar())
+                assertEquals(root.connectTimeoutMillis(), transport.connectTimeoutMillis())
+                assertEquals(root.readTimeoutMillis(), transport.readTimeoutMillis())
+                assertEquals(root.callTimeoutMillis(), transport.callTimeoutMillis())
+                assertNotSame(root.dispatcher(), transport.dispatcher())
+                assertNotSame(root.connectionPool(), transport.connectionPool())
+                transport.dispatcher().cancelAll()
+                assertFalse(root.dispatcher().executorService()!!.isShutdown)
             } finally {
-                transport.connectionPool.evictAll()
-                transport.dispatcher.executorService.shutdown()
+                transport.connectionPool().evictAll()
+                transport.dispatcher().executorService()!!.shutdown()
             }
         }
 
@@ -1230,8 +1234,8 @@ class PlaybackQueueTest {
                 ShadowLooper.idleMainLooper()
                 assertFalse(slot.isFresh(key))
                 assertThrows(java.io.IOException::class.java) { opened.video.read(0, 1) }
-                assertTrue(http.dispatcher.executorService.isShutdown)
-                assertFalse(root.dispatcher.executorService.isShutdown)
+                assertTrue(http.dispatcher().executorService()!!.isShutdown)
+                assertFalse(root.dispatcher().executorService()!!.isShutdown)
                 assertEquals(0, metadataRequests.get())
             } finally {
                 finish.countDown()

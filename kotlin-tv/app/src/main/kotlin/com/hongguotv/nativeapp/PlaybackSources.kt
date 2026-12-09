@@ -84,7 +84,7 @@ internal fun playbackFailureSummary(problem: Throwable): String {
         ?.let {
             return it
         }
-    if (problem is androidx.media3.common.PlaybackException) return "播放器错误：${problem.errorCodeName}"
+    if (problem is com.google.android.exoplayer2.PlaybackException) return "播放器错误：${problem.errorCodeName}"
     return if (causes.any { it is java.io.IOException }) "播放数据读取失败" else "播放准备失败"
 }
 
@@ -129,7 +129,7 @@ internal fun diagnosticDetail(problem: Throwable): String? =
                 }
                 cause is EmptyPlaybackResponseException -> cause.detail?.takeIf { it.isNotBlank() }
                 cause is ContentHttpException -> "http=${cause.statusCode}"
-                cause is androidx.media3.common.PlaybackException ->
+                cause is com.google.android.exoplayer2.PlaybackException ->
                     "exo=${cause.errorCodeName.removePrefix("ERROR_CODE_")}"
                 else -> null
             }
@@ -321,7 +321,10 @@ internal fun openStream(
 
     val prepareDeadline = RequestScope.deadlineAtMost(Long.MAX_VALUE)
     fun startPreparation(ladder: StreamLadder, deadline: Long): PendingStreamPreparation? = try {
-        PendingStreamPreparation(id, deadline, http.dispatcher.executorService) { prepare(ladder) }
+        // OkHttp 3.12：dispatcher()/executorService() 为方法调用，executorService 可空（3.12 内部 lazy 初始化，
+        // 正常不为 null）；取不到执行器时按「传输正在关闭」处理返回 null，与原 RejectedExecutionException 分支同义。
+        val executor = http.dispatcher().executorService() ?: return null
+        PendingStreamPreparation(id, deadline, executor) { prepare(ladder) }
     } catch (_: RejectedExecutionException) {
         // The playback transport may already be closing.
         null

@@ -1,33 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hongguotv.nativeapp
 
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
-import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import com.google.android.exoplayer2.Format
+import com.google.android.exoplayer2.util.MimeTypes
+import com.google.android.exoplayer2.mediacodec.MediaCodecInfo
+import com.google.android.exoplayer2.mediacodec.MediaCodecSelector
+import com.google.android.exoplayer2.mediacodec.MediaCodecUtil
 import android.media.MediaCodecInfo.CodecProfileLevel
 import com.hongguotv.core.VideoTracks
 
-@UnstableApi
+
 internal fun VideoTracks.Track.videoFormat(): Format = Format.Builder()
     .setSampleMimeType(CodecCapabilities.mime(fourcc)).setCodecs(codecs)
     .setWidth(width).setHeight(height).build()
 
 /** Software may ignore an overstated level, but a known profile/size mismatch is not equivalent. */
-@UnstableApi
+
 internal fun supportsSoftwareProfile(codec: MediaCodecInfo, format: Format): Boolean =
     codec.softwareOnly &&
         (codec.profileLevels.isEmpty() || codec.isFormatFunctionallySupported(format))
 
-@UnstableApi
-internal fun supportsSoftwareFormat(codec: MediaCodecInfo, format: Format): Boolean =
-    supportsSoftwareProfile(codec, format) &&
-        (format.width <= 0 || format.height <= 0 || codec.capabilities?.videoCapabilities == null ||
-            codec.isVideoSizeAndRateSupportedV21(format.width, format.height, format.frameRate.toDouble()))
 
-@UnstableApi
+internal fun supportsSoftwareFormat(codec: MediaCodecInfo, format: Format): Boolean {
+    if (!supportsSoftwareProfile(codec, format)) return false
+    if (format.width <= 0 || format.height <= 0) return true
+    // 4.4: 视频尺寸/帧率能力查询（API 21）不可用，不限制。
+    if (android.os.Build.VERSION.SDK_INT < 21) return true
+    if (codec.capabilities?.videoCapabilities == null) return true
+    return codec.isVideoSizeAndRateSupportedV21(format.width, format.height, format.frameRate.toDouble())
+}
+
+
 internal fun videoDecoderCandidates(
     candidates: List<MediaCodecInfo>,
     format: Format,
@@ -42,7 +45,7 @@ internal fun videoDecoderCandidates(
 /** The source commonly declares Main@L6.2 even for small SDR video. Only relax that known
  * declaration, within 1080P/30fps and the decoder's actual profile/size/rate capabilities.
  * Low-memory limits and runtime software fallback still apply before/after codec creation. */
-@UnstableApi
+
 internal fun supportsCompatibleHevc(codec: MediaCodecInfo, format: Format, mode: VideoDecoderMode): Boolean {
     if (mode == VideoDecoderMode.SOFTWARE_ONLY) return false
     if (mode == VideoDecoderMode.COMPATIBLE_HARDWARE) return supportsHevcWithoutLevel(codec, format)
@@ -58,7 +61,7 @@ internal fun supportsCompatibleHevc(codec: MediaCodecInfo, format: Format, mode:
 
 internal data class VideoDecoderSupport(val playable: Boolean, val softwareOnly: Boolean)
 
-@UnstableApi
+
 internal fun videoDecoderSupport(track: VideoTracks.Track, mode: VideoDecoderMode): VideoDecoderSupport =
     try {
         val format = track.videoFormat()
@@ -75,7 +78,7 @@ internal fun videoDecoderSupport(track: VideoTracks.Track, mode: VideoDecoderMod
         VideoDecoderSupport(CodecCapabilities.supports(track), mode == VideoDecoderMode.SOFTWARE_ONLY)
     }
 
-@UnstableApi
+
 internal fun hasSoftwareVideoDecoder(format: Format?): Boolean = format?.sampleMimeType?.let { mime ->
     runCatching {
         // The retry opens and validates a new rendition. A decoder that cannot handle the failed
@@ -84,7 +87,7 @@ internal fun hasSoftwareVideoDecoder(format: Format?): Boolean = format?.sampleM
     }.getOrDefault(false)
 } == true
 
-@UnstableApi
+
 internal fun acceptsPlaybackTrack(
     track: VideoTracks.Track?,
     safety: PlaybackSafetyPolicy,

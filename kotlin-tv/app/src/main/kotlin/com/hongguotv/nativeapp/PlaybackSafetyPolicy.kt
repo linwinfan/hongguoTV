@@ -38,9 +38,19 @@ internal class PlaybackSafetyPolicy(
             val memory = ActivityManager.MemoryInfo()
             manager?.getMemoryInfo(memory)
             return PlaybackSafetyPolicy(
-                Build.SUPPORTED_64_BIT_ABIS.isEmpty(), manager?.isLowRamDevice == true, memory.totalMem,
+                is32BitDevice(), manager?.isLowRamDevice == true, memory.totalMem,
                 automaticQuality,
             )
         }
+
+        /** 4.4 无 SUPPORTED_64_BIT_ABIS（API 21），退 CPU_ABI 判断（4.4 时代设备基本均为 32 位）。 */
+        @Suppress("DEPRECATION")
+        private fun is32BitDevice(): Boolean =
+            if (Build.VERSION.SDK_INT >= 21) {
+                Build.SUPPORTED_64_BIT_ABIS.isEmpty()
+            } else {
+                val abi = Build.CPU_ABI.orEmpty()
+                !(abi.contains("aarch64") || abi.contains("x86_64") || abi.contains("mips64"))
+            }
     }
 }

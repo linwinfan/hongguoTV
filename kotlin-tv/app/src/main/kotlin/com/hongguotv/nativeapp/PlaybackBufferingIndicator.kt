@@ -2,7 +2,7 @@
 package com.hongguotv.nativeapp
 
 import android.os.Handler
-import androidx.media3.common.Player
+import com.google.android.exoplayer2.Player
 
 /** Give short buffering intervals (including episode transitions) time to settle. */
 internal class PlaybackBufferingIndicator(

@@ -5,7 +5,6 @@ import com.hongguotv.core.*
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -51,10 +50,10 @@ class AccountFavoriteActionsTest {
                     .addInterceptor { chain ->
                         val request = chain.request()
                         val body =
-                            if (request.method == "POST") {
+                            if (request.method() == "POST") {
                                 writes++
                                 val buffer = okio.Buffer()
-                                request.body!!.writeTo(buffer)
+                                request.body()!!.writeTo(buffer)
                                 present =
                                     JSONObject(buffer.readUtf8())
                                         .getJSONArray("update_bookshelf_video_list")
@@ -67,7 +66,7 @@ class AccountFavoriteActionsTest {
                             .protocol(Protocol.HTTP_1_1)
                             .code(200)
                             .message("OK")
-                            .body(body.toResponseBody())
+                            .body(ResponseBody.create(null, body))
                             .build()
                     }
                     .build()
@@ -115,16 +114,18 @@ class AccountFavoriteActionsTest {
                     OkHttpClient.Builder()
                         .addInterceptor { chain ->
                             val request = chain.request()
-                            if (request.method == "POST") writes++
+                            if (request.method() == "POST") writes++
                             Response.Builder()
                                 .request(request)
                                 .protocol(Protocol.HTTP_1_1)
                                 .code(200)
                                 .message("OK")
                                 .body(
-                                    (if (request.method == "POST") """{"code":0}"""
-                                        else rows(false))
-                                        .toResponseBody()
+                                    ResponseBody.create(
+                                        null,
+                                        if (request.method() == "POST") """{"code":0}"""
+                                        else rows(false),
+                                    )
                                 )
                                 .build()
                         }
@@ -168,9 +169,9 @@ class AccountFavoriteActionsTest {
             set(account, "credentials", AccountCredentials("test-only"))
             var writes = 0
             set(account, "client", CloudAccountClient(OkHttpClient.Builder().addInterceptor { chain ->
-                if (chain.request().method == "POST") writes++
-                val body = if (chain.request().method == "POST") """{"code":0}""" else rows(writes > 0)
-                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody()).build()
+                if (chain.request().method() == "POST") writes++
+                val body = if (chain.request().method() == "POST") """{"code":0}""" else rows(writes > 0)
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(ResponseBody.create(null, body)).build()
             }.build()))
             MainActivity::class.java.getDeclaredMethod("accountFavoriteAction", Series::class.java, android.view.View::class.java)
                 .apply { isAccessible = true }.invoke(activity, Series("123", "测试剧"), null)
@@ -191,9 +192,9 @@ class AccountFavoriteActionsTest {
             var writes = 0
             var reads = 0
             set(account, "client", CloudAccountClient(OkHttpClient.Builder().addInterceptor { chain ->
-                val body = if (chain.request().method == "POST") { writes++; """{"code":0}""" }
+                val body = if (chain.request().method() == "POST") { writes++; """{"code":0}""" }
                     else { reads++; rows(reads >= 3) }
-                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody()).build()
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(ResponseBody.create(null, body)).build()
             }.build()))
             var message = ""
             account.changeFavorite(Series("123", "测试剧"), true) { message = it }
@@ -282,16 +283,18 @@ class AccountFavoriteActionsTest {
                     OkHttpClient.Builder()
                         .addInterceptor { chain ->
                             val request = chain.request()
-                            if (request.method == "POST") present = true
+                            if (request.method() == "POST") present = true
                             Response.Builder()
                                 .request(request)
                                 .protocol(Protocol.HTTP_1_1)
                                 .code(200)
                                 .message("OK")
                                 .body(
-                                    (if (request.method == "POST") """{"code":0}"""
-                                        else rows(present))
-                                        .toResponseBody()
+                                    ResponseBody.create(
+                                        null,
+                                        if (request.method() == "POST") """{"code":0}"""
+                                        else rows(present),
+                                    )
                                 )
                                 .build()
                         }

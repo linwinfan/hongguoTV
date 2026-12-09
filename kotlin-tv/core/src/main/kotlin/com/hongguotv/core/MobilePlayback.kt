@@ -6,11 +6,11 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.zip.GZIPOutputStream
 import okhttp3.CookieJar
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import org.json.JSONObject
 
 /** Signing returns the final URL because v5 selects its digest branch through the request ticket. */
@@ -27,8 +27,8 @@ internal object MobilePlayback {
     val signer = object : MobilePlaybackSigner {
         override val currentAppProtocol = true
         override fun sign(url: String, body: ByteArray, device: Map<String, String>): MobileSignedRequest {
-            val parsed = url.toHttpUrl()
-            val values = parsed.queryParameterNames.associateWith { parsed.queryParameter(it)!! }
+            val parsed = HttpUrl.parse(url)!!
+            val values = parsed.queryParameterNames().associateWith { parsed.queryParameter(it)!! }
             val now = values.getValue("_rticket").toLong()
             val request = v5Signer.signPlayback(parsed.newBuilder().query(null).build().toString(), values, body, now)
             return MobileSignedRequest(request.url, request.headers)
@@ -63,8 +63,8 @@ internal object MobilePlayback {
             "need_all_video_definition" to "1", "need_mp4_align" to "0", "use_os_player" to "0",
             "video_platform" to "1024", "source" to "0", "from_video_id" to "", "_rticket" to now.toString(),
         )
-        val url = "https://$host/reading/bookapi/video_tab/multi_video_model/v1/"
-            .toHttpUrl().newBuilder().apply { values.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
+        val url = HttpUrl.parse("https://$host/reading/bookapi/video_tab/multi_video_model/v1/")!!
+            .newBuilder().apply { values.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
         val signed = signing.sign(url.toString(), ByteArray(0), device)
         RequestScope.ensureActive()
         return Request.Builder().url(signed.url).get()
@@ -96,8 +96,8 @@ internal object MobilePlayback {
         val origin = host ?: if (currentApp) "reading.snssdk.com" else PRIMARY_MODEL_HOST
         val endpoint = if (currentApp) "https://$origin/novel/player/video_model/v1/"
             else "https://$origin/novel/player/multi_video_model/player/v1"
-        val url = endpoint
-            .toHttpUrl().newBuilder().apply { query.forEach { (k,v) -> addQueryParameter(k,v) } }.build()
+        val url = HttpUrl.parse(endpoint)!!
+            .newBuilder().apply { query.forEach { (k,v) -> addQueryParameter(k,v) } }.build()
         // The current app requests one episode with a flat payload. The batch preload
         // endpoint can return an empty body even when this same session can play it.
         // Level 4/platform 1024 retains HEVC; compatibleLadder negotiates a TV codec
@@ -120,22 +120,22 @@ internal object MobilePlayback {
         request.url(signed.url)
         signed.headers.forEach { (k,v) -> request.header(k,v) }
         RequestScope.ensureActive()
-        request.post(bytes.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        request.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"), bytes))
         val transport = http.newBuilder().cookieJar(CookieJar.NO_COOKIES).build()
         return RequestScope.execute(transport.newCall(request.build())) { response ->
-            if (!response.isSuccessful) throw PlaybackSourceException(PlaybackSourceException.Reason.HTTP_REJECTED, response.code)
-            val body = response.body ?: throw PlaybackSourceException(PlaybackSourceException.Reason.INVALID_RESPONSE)
+            if (!response.isSuccessful) throw PlaybackSourceException(PlaybackSourceException.Reason.HTTP_REJECTED, response.code())
+            val body = response.body() ?: throw PlaybackSourceException(PlaybackSourceException.Reason.INVALID_RESPONSE)
             val limit = 2 * 1024 * 1024L
             if (body.contentLength() > limit) throw IOException("播放信息过大")
             val source = body.source()
             source.request(limit + 1)
-            val bytesRead = source.buffer.size
+            val bytesRead = source.buffer().size()
             if (bytesRead > limit) throw IOException("播放信息过大")
             val text = source.readUtf8()
             if (text.isBlank()) {
                 if (!response.header("Retry-After").isNullOrBlank()) throw PlaybackServiceBackoffException()
                 throw EmptyPlaybackResponseException("stage=mobile-model").apply {
-                    addSuppressed(PlaybackDiagnosticException("mobile-model=${response.code}/${bytesRead}B"))
+                    addSuppressed(PlaybackDiagnosticException("mobile-model=${response.code()}/${bytesRead}B"))
                 }
             }
             val root = try { JSONObject(text) } catch (_: Exception) {
@@ -169,14 +169,14 @@ internal object MobilePlayback {
         val candidates = initial.toMutableList()
         for (codec in listOf("1", "3")) {
             RequestScope.ensureActive()
-            val url = endpoint.toHttpUrl().newBuilder().setQueryParameter("codec_type", codec).build()
+            val url = HttpUrl.parse(endpoint)!!.newBuilder().setQueryParameter("codec_type", codec).build()
             val request = Request.Builder().url(url).header("Accept", "application/json").get().build()
             val rows = RequestScope.execute(transport.newCall(request)) { response ->
-                if (!response.isSuccessful) throw PlaybackSourceException(PlaybackSourceException.Reason.HTTP_REJECTED, response.code)
-                val source = response.body?.source()
+                if (!response.isSuccessful) throw PlaybackSourceException(PlaybackSourceException.Reason.HTTP_REJECTED, response.code())
+                val source = response.body()?.source()
                     ?: throw PlaybackSourceException(PlaybackSourceException.Reason.INVALID_RESPONSE)
                 source.request(2 * 1024 * 1024L + 1)
-                if (source.buffer.size > 2 * 1024 * 1024L) throw IOException("播放信息过大")
+                if (source.buffer().size() > 2 * 1024 * 1024L) throw IOException("播放信息过大")
                 val root = try { JSONObject(source.readUtf8()) } catch (_: Exception) {
                     throw PlaybackSourceException(PlaybackSourceException.Reason.INVALID_RESPONSE)
                 }

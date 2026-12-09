@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.widget.*
+import androidx.core.view.ViewCompat
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.hongguotv.core.BackupData
@@ -359,11 +360,14 @@ class TvTools(private val activity: Activity) {
                             text = key
                             setTextColor(TvStyle.text)
                             minHeight = dp(42)
-                            backgroundTintList =
+                            // ViewCompat 兼容 minSdk 19（<21 由 AndroidX 内部降级）
+                            ViewCompat.setBackgroundTintList(
+                                this,
                                 android.content.res.ColorStateList(
                                     arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
                                     intArrayOf(TvStyle.raised, TvStyle.surface),
-                                )
+                                ),
+                            )
                             setOnClickListener {
                                 when (key) {
                                     "清空" -> {

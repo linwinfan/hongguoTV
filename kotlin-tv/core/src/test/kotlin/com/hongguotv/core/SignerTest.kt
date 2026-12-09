@@ -1,6 +1,6 @@
 package com.hongguotv.core
 
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl
 import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
@@ -67,8 +67,8 @@ class SignerTest {
         for (body in listOf(null, "{\"video_id\":\"123\"}".toByteArray())) {
             val signer = Signer({ now }, profile, random = { 0.5 })
             val signed = signer.signPlayback("https://example.test/model", profile + ("video_id" to "123"), body)
-            val url = signed.url.toHttpUrl()
-            val query = url.encodedQuery!!
+            val url = HttpUrl.parse(signed.url)!!
+            val query = url.encodedQuery()!!
             val ts = signed.headers.getValue("x-khronos").toInt()
             assertNull(url.queryParameter("ts"))
             assertEquals("123", url.queryParameter("video_id"))

@@ -14,7 +14,7 @@ import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody
 import okio.ForwardingSource
-import okio.buffer
+import okio.Okio
 import org.json.JSONObject
 import org.json.JSONArray
 
@@ -61,7 +61,7 @@ internal class PhoneConsole(
             login?.cancel()
             login = null
             if (::server.isInitialized) server.close()
-            Thread({ http.dispatcher.cancelAll(); http.connectionPool.evictAll(); covers.close() }, "hongguotv-phone-cleanup").apply { isDaemon = true; start() }
+            Thread({ http.dispatcher().cancelAll(); http.connectionPool().evictAll(); covers.close() }, "hongguotv-phone-cleanup").apply { isDaemon = true; start() }
         }
     }
 
@@ -106,9 +106,10 @@ internal class PhoneConsole(
                 .addInterceptor { chain ->
                     if (!active.get()) throw java.io.IOException("Session closed")
                     val response = chain.proceed(chain.request())
-                    val body = response.body ?: return@addInterceptor response
+                    val body = response.body() ?: return@addInterceptor response
                     if (body.contentLength() > 1024 * 1024) { response.close(); throw java.io.IOException("Metadata too large") }
-                    val limited = object : ForwardingSource(body.source()) {
+                    // okio 1.x（OkHttp 3.12 配套）无 buffer 扩展函数，改用 Okio.buffer(...)
+                    val limited = Okio.buffer(object : ForwardingSource(body.source()) {
                         var count = 0L
                         override fun read(sink: okio.Buffer, byteCount: Long): Long {
                             val read = super.read(sink, minOf(byteCount, 8192))
@@ -116,7 +117,7 @@ internal class PhoneConsole(
                             if (count > 1024 * 1024) throw java.io.IOException("Metadata too large")
                             return read
                         }
-                    }.buffer()
+                    })
                     response.newBuilder().body(object : ResponseBody() {
                         override fun contentType() = body.contentType()
                         override fun contentLength() = body.contentLength()

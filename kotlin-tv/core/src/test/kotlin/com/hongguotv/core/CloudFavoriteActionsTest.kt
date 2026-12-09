@@ -2,7 +2,6 @@ package com.hongguotv.core
 
 import java.io.IOException
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -17,15 +16,15 @@ class CloudFavoriteActionsTest {
                     .addInterceptor { chain ->
                         calls++
                         val request = chain.request()
-                        assertEquals("POST", request.method)
+                        assertEquals("POST", request.method())
                         assertEquals(
                             "/reading/bookapi/bookshelf/video/update/v1/",
-                            request.url.encodedPath,
+                            request.url().encodedPath(),
                         )
                         assertEquals("test-only", request.header("Cookie"))
-                        assertEquals("123", request.url.queryParameter("device_id"))
+                        assertEquals("123", request.url().queryParameter("device_id"))
                         val buffer = okio.Buffer()
-                        request.body!!.writeTo(buffer)
+                        request.body()!!.writeTo(buffer)
                         val json = JSONObject(buffer.readUtf8())
                         assertFalse(json.getBoolean("is_cancelled"))
                         val row = json.getJSONArray("update_bookshelf_video_list").getJSONObject(0)
@@ -45,7 +44,7 @@ class CloudFavoriteActionsTest {
                             .protocol(Protocol.HTTP_1_1)
                             .code(200)
                             .message("OK")
-                            .body("""{"code":0}""".toResponseBody())
+                            .body(ResponseBody.create(null, """{"code":0}"""))
                             .build()
                     }
                     .build()
@@ -67,7 +66,7 @@ class CloudFavoriteActionsTest {
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
-                        .body("""{"code":101144}""".toResponseBody())
+                        .body(ResponseBody.create(null, """{"code":101144}"""))
                         .build()
                 }
                 .build()

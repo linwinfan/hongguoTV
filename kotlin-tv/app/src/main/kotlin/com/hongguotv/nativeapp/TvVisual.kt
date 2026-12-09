@@ -10,6 +10,7 @@ import android.text.TextUtils
 import android.view.View
 import android.widget.Switch
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 
 /** Shared visual language for browsing pages, modal panels and playback controls. */
 internal object TvVisual {
@@ -35,7 +36,7 @@ internal object TvVisual {
         for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)) {
             dialog.getButton(which)?.apply {
                 setTextColor(TvStyle.text)
-                backgroundTintList = buttonBackground
+                ViewCompat.setBackgroundTintList(this, buttonBackground)
             }
         }
         dialog.window?.setBackgroundDrawable(panel(context, modal = true))

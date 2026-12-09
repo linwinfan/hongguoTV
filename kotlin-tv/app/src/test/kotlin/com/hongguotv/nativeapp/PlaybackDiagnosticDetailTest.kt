@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hongguotv.nativeapp
 
-import androidx.media3.common.PlaybackException
+import com.google.android.exoplayer2.PlaybackException
 import com.hongguotv.core.ContentHttpException
 import java.io.IOException
 import org.junit.Assert.assertEquals

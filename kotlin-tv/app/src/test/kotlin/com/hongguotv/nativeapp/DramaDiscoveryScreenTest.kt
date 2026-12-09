@@ -12,7 +12,6 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -73,7 +72,7 @@ class DramaDiscoveryScreenTest {
 
     private fun body(request: Request): JSONObject {
         val buffer = okio.Buffer()
-        request.body!!.writeTo(buffer)
+        request.body()!!.writeTo(buffer)
         return JSONObject(buffer.readUtf8())
     }
 
@@ -83,9 +82,9 @@ class DramaDiscoveryScreenTest {
             else emptyList())
 
     private fun response(request: Request): String {
-        if (request.url.encodedPath == "/incent_resource/suggestion")
+        if (request.url().encodedPath() == "/incent_resource/suggestion")
             return """{"suggest_list":[{"name":"大佬，你该出手了"}]}"""
-        if (request.url.encodedPath == "/api/search/result")
+        if (request.url().encodedPath() == "/api/search/result")
             return """{"hasMore":false,"searchList":[{"series_id":"900","series_name":"大佬搜索结果剧"}]}"""
         val input = body(request)
         val offset = input.getInt("offset")
@@ -141,8 +140,8 @@ class DramaDiscoveryScreenTest {
             val http = OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
                 var status = 200
-                val payload = if (request.url.encodedPath == "/api/search/result") {
-                    val page = request.url.queryParameter("page")!!.toInt()
+                val payload = if (request.url().encodedPath() == "/api/search/result") {
+                    val page = request.url().queryParameter("page")!!.toInt()
                     pages += page
                     when {
                         page == 1 -> """{"pageNum":1,"hasMore":true,"searchList":[{"series_id":"101","series_name":"海洋之恋"}]}"""
@@ -154,7 +153,7 @@ class DramaDiscoveryScreenTest {
                     }
                 } else """{"suggest_list":[]}"""
                 Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                    .code(status).message("test").body(payload.toResponseBody()).build()
+                    .code(status).message("test").body(ResponseBody.create(null, payload)).build()
             }.build()
             set(activity, "repository", ContentRepository(http, sleep = {}))
             awaitStartup(activity)
@@ -218,7 +217,7 @@ class DramaDiscoveryScreenTest {
                                 .protocol(Protocol.HTTP_1_1)
                                 .code(200)
                                 .message("OK")
-                                .body(response(request).toResponseBody())
+                                .body(ResponseBody.create(null, response(request)))
                                 .build()
                         }
                         .build()

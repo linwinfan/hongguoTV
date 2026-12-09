@@ -1,10 +1,10 @@
 package com.hongguotv.nativeapp
 
-import androidx.media3.common.C
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.PlaybackException
-import androidx.media3.exoplayer.ExoPlaybackException
+import com.google.android.exoplayer2.C
+import com.google.android.exoplayer2.Format
+import com.google.android.exoplayer2.util.MimeTypes
+import com.google.android.exoplayer2.PlaybackException
+import com.google.android.exoplayer2.ExoPlaybackException
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,13 +13,14 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26])
-@androidx.media3.common.util.UnstableApi
 class PlaybackDecoderRecoveryTest {
     private val hardware = ActiveVideoDecoder("OMX.vendor.hevc.decoder", true, false)
     private val software = ActiveVideoDecoder("OMX.google.hevc.decoder", false, true)
     private fun failure(mime: String = MimeTypes.VIDEO_H265, code: Int = PlaybackException.ERROR_CODE_DECODING_FAILED) =
+        // 2.18.7 签名: (cause, rendererName, rendererIndex, rendererFormat, rendererFormatSupport,
+        // isRecoverable, errorCode)——media3 的 DecoderCounters 参数位删除，false 对齐 isRecoverable。
         ExoPlaybackException.createForRenderer(IllegalStateException("injected decoder failure"), "fixture", 0,
-            Format.Builder().setSampleMimeType(mime).build(), C.FORMAT_HANDLED, null, false, code)
+            Format.Builder().setSampleMimeType(mime).build(), C.FORMAT_HANDLED, false, code)
 
     @Test fun runningHardwareFailureCanRetrySoftwareOnlyOnceForThatEpisode() {
         val recovery = PlaybackDecoderRecovery()

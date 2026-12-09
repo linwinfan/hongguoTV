@@ -5,7 +5,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -32,7 +32,7 @@ class ContentRepositoryPlayerTest {
         ContentRepository.deviceStore = store
         return ContentRepository(OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                .code(200).message("OK").body(respond(chain.request()).toResponseBody()).build()
+                .code(200).message("OK").body(ResponseBody.create(null, respond(chain.request()))).build()
         }.build()) to store
     }
 
@@ -61,31 +61,31 @@ class ContentRepositoryPlayerTest {
         val fresh = "7000000000009999999"
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            val did = request.url.queryParameter("device_id")
+            val did = request.url().queryParameter("device_id")
             var status = 200
             val body = when {
-                request.url.encodedPath == "/service/2/device_register/" -> {
+                request.url().encodedPath() == "/service/2/device_register/" -> {
                     registrations++
                     if (mode == "success") deadlines += chain.call().timeout().deadlineNanoTime()
                     if (mode == "registration-fails") "" else "{\"device_id\":\"$fresh\",\"install_id\":\"7000000000008888888\"}"
                 }
-                (did == old || did == fresh) && request.url.encodedPath.startsWith("/novel/player/") -> {
+                (did == old || did == fresh) && request.url().encodedPath().startsWith("/novel/player/") -> {
                     compatibilityCalls++
                     if (mode == "success") deadlines += chain.call().timeout().deadlineNanoTime()
                     if (mode == "cancelled" && compatibilityCalls == 2) Thread.currentThread().interrupt()
-                    if (mode == "mixed" && request.url.host.startsWith("api3")) "{}"
+                    if (mode == "mixed" && request.url().host().startsWith("api3")) "{}"
                     else if (mode == "video-info") JSONObject().put("code", 0).put("data", JSONObject().put("video_model",
                         JSONObject().put("fallback_api", "https://example.com/video-info"))).toString()
                     else if (did == fresh && mode == "success") JSONObject().put("code", 0).put("data", JSONObject().put("video_model",
                         JSONObject().put("video_list", list(entry(720, "h264", "https://example.com/recovered"))))).toString()
                     else ""
                 }
-                request.url.host == "example.com" -> ""
+                request.url().host() == "example.com" -> ""
                 else -> { status = 403; "" }
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
                 .code(status).message("fixture").apply { if (mode == "backoff") header("Retry-After", "60") }
-                .body(body.toResponseBody()).build()
+                .body(ResponseBody.create(null, body)).build()
         }.build()
         fun repo() = ContentRepository(http, playbackSession = PlaybackDeviceSession { DeviceRegister.Registered("333", "444") })
         try {
@@ -122,11 +122,11 @@ class ContentRepositoryPlayerTest {
         var registrations = 0
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            val body = if (request.url.encodedPath == "/service/2/device_register/") {
+            val body = if (request.url().encodedPath() == "/service/2/device_register/") {
                 registrations++
                 """{"device_id":"999","install_id":"888"}"""
             } else "{}"
-            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("fixture").body(body.toResponseBody()).build()
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("fixture").body(ResponseBody.create(null, body)).build()
         }.build()
         val executor = java.util.concurrent.Executors.newFixedThreadPool(2)
         val gate = java.util.concurrent.CountDownLatch(1)
@@ -153,11 +153,11 @@ class ContentRepositoryPlayerTest {
         val fresh = "7000000000009999999"
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            val did = request.url.queryParameter("device_id")
+            val did = request.url().queryParameter("device_id")
             val compatible = did == old || did == fresh
             var status = 200
             val body = when {
-                request.url.encodedPath == "/service/2/device_register/" -> {
+                request.url().encodedPath() == "/service/2/device_register/" -> {
                     registrations++
                     if (mode == "registration-fails") "" else "{\"device_id\":\"$fresh\",\"install_id\":\"7000000000008888888\"}"
                 }
@@ -170,7 +170,7 @@ class ContentRepositoryPlayerTest {
                 else -> { status = 403; "" }
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                .code(status).message("fixture").body(body.toResponseBody()).build()
+                .code(status).message("fixture").body(ResponseBody.create(null, body)).build()
         }.build()
         fun repo() = ContentRepository(http, playbackSession = PlaybackDeviceSession { DeviceRegister.Registered("333", "444") })
         if (mode == "concurrent") {
@@ -206,15 +206,15 @@ class ContentRepositoryPlayerTest {
             var compatibleRequests = 0
             val http = OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
-                val compatible = request.url.host == "api3-normal-sinfonlinea.fqnovel.com" &&
-                    request.url.encodedPath == "/novel/player/video_model/v1/"
+                val compatible = request.url().host() == "api3-normal-sinfonlinea.fqnovel.com" &&
+                    request.url().encodedPath() == "/novel/player/video_model/v1/"
                 if (compatible) compatibleRequests++
                 val body = if (compatible) JSONObject().put("code", 0).put("data", JSONObject().put("video_model",
                     JSONObject().put("video_list", list(
                         entry(1280, "h265", "https://example.com/hevc", 720),
                         entry(854, "h264", "https://example.com/avc", 480))))).toString() else ""
                 Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                    .code(if (compatible) 200 else status).message("test").body(body.toResponseBody()).build()
+                    .code(if (compatible) 200 else status).message("test").body(ResponseBody.create(null, body)).build()
             }.build()
             val repo = ContentRepository(http, playbackSession = PlaybackDeviceSession { DeviceRegister.Registered("333", "444") })
             val ladder = repo.legacyStreamLadderWithCompatibility("123")
@@ -233,17 +233,17 @@ class ContentRepositoryPlayerTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val body = when {
-                request.url.encodedPath == "/service/2/device_register/" -> {
+                request.url().encodedPath() == "/service/2/device_register/" -> {
                     registrations++
                     if (registrations == 1) "" else """{"device_id":"7000000000001234567","install_id":"7000000000007654321"}"""
                 }
-                request.url.host == "api3-normal-sinfonlinea.fqnovel.com" ->
+                request.url().host() == "api3-normal-sinfonlinea.fqnovel.com" ->
                     JSONObject().put("code", 0).put("data", JSONObject().put("video_model",
                         JSONObject().put("video_list", list(entry(720, "h264", "https://example.com/recovered"))))).toString()
                 else -> ""
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200)
-                .message("fixture").body(body.toResponseBody()).build()
+                .message("fixture").body(ResponseBody.create(null, body)).build()
         }.build()
         val repo = ContentRepository(http, playbackSession = PlaybackDeviceSession { DeviceRegister.Registered("333", "444") })
         val empty = assertThrows(EmptyPlaybackResponseException::class.java) { repo.legacyStreamLadderWithCompatibility("123") }
@@ -258,7 +258,7 @@ class ContentRepositoryPlayerTest {
         ContentRepository.deviceStore = FakeStore()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200)
-                .message("fixture").body("  ".toResponseBody()).build()
+                .message("fixture").body(ResponseBody.create(null, "  ")).build()
         }.build()
         val repo = ContentRepository(http, playbackSession = PlaybackDeviceSession { DeviceRegister.Registered("333", "444") })
         val empty = assertThrows(EmptyPlaybackResponseException::class.java) { repo.legacyStreamLadderWithCompatibility("123") }
@@ -278,7 +278,7 @@ class ContentRepositoryPlayerTest {
         var modelDeadline = 0L
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            val path = request.url.encodedPath
+            val path = request.url().encodedPath()
             val body = when {
                 path == "/service/2/device_register/" -> {
                     registrations++
@@ -298,7 +298,7 @@ class ContentRepositoryPlayerTest {
                 else -> ""
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                .code(200).message("fixture").body(body.toResponseBody()).build()
+                .code(200).message("fixture").body(ResponseBody.create(null, body)).build()
         }.build()
         fun repository() = ContentRepository(http, playbackSession = PlaybackDeviceSession { DeviceRegister.Registered("333", "444") })
         val first = repository().legacyStreamLadderWithCompatibility("123")
@@ -315,10 +315,10 @@ class ContentRepositoryPlayerTest {
         ContentRepository.deviceStore = FakeStore(null)
         var compatibleRequests = 0
         val http = OkHttpClient.Builder().addInterceptor { chain ->
-            if (chain.request().url.host == "api3-normal-sinfonlinea.fqnovel.com" &&
-                chain.request().url.encodedPath == "/novel/player/video_model/v1/") compatibleRequests++
+            if (chain.request().url().host() == "api3-normal-sinfonlinea.fqnovel.com" &&
+                chain.request().url().encodedPath() == "/novel/player/video_model/v1/") compatibleRequests++
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                .code(200).message("test").body("".toResponseBody()).build()
+                .code(200).message("test").body(ResponseBody.create(null, "")).build()
         }.build()
         val repo = ContentRepository(http, playbackSession = PlaybackDeviceSession { DeviceRegister.Registered("333", "444") })
         assertThrows(EmptyPlaybackResponseException::class.java) { repo.legacyStreamLadderWithCompatibility("123", speculative = true) }
@@ -329,15 +329,15 @@ class ContentRepositoryPlayerTest {
         ContentRepository.deviceStore = FakeStore()
         var requests = 0
         val http = OkHttpClient.Builder().addInterceptor { chain ->
-            val path = chain.request().url.encodedPath
+            val path = chain.request().url().encodedPath()
             check(!path.contains("device_register"))
-            val body = if (path == "/novel/player/video_model/v1/" && chain.request().url.host == "api3-normal-sinfonlinea.fqnovel.com") {
+            val body = if (path == "/novel/player/video_model/v1/" && chain.request().url().host() == "api3-normal-sinfonlinea.fqnovel.com") {
                 requests++
                 JSONObject().put("code", 0).put("data", JSONObject().put("video_model",
                     JSONObject().put("video_list", list(entry(720, "h264", "https://example.com/preload"))))).toString()
             } else ""
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200)
-                .message("fixture").body(body.toResponseBody()).build()
+                .message("fixture").body(ResponseBody.create(null, body)).build()
         }.build()
         val repo = ContentRepository(http, playbackSession = PlaybackDeviceSession { DeviceRegister.Registered("333", "444") })
         assertEquals("https://example.com/preload", repo.legacyStreamLadderWithCompatibility("123", speculative = true).select(720)!!.url)
@@ -346,7 +346,7 @@ class ContentRepositoryPlayerTest {
 
     @Test fun shortplayModelListResolvesWithoutAnyFallbackCall() {
         val (repo, _) = repository { request ->
-            when (request.url.host) {
+            when (request.url().host()) {
                 "api3-normal-sinfonlinea.fqnovel.com" -> JSONObject().put("code", 0).put("data", JSONObject().put("video_model",
                     JSONObject().put("video_list", list(
                         entry(1280, "h265", "https://example.com/720", 720),
@@ -366,9 +366,9 @@ class ContentRepositoryPlayerTest {
             .put("fallback_api", JSONObject().put("fallback_api", "https://example.com/stream").toString())
         val (repo, _) = repository { request ->
             when {
-                request.url.host == "api5-normal-sinfonlineb.fqnovel.com" && !request.url.toString().contains("_rticket") ->
+                request.url().host() == "api5-normal-sinfonlineb.fqnovel.com" && !request.url().toString().contains("_rticket") ->
                     JSONObject().put("code", 0).put("data", JSONObject().put("123", JSONObject().put("video_model", model.toString()))).toString()
-                request.url.host == "example.com" -> JSONObject().put("video_info", JSONObject().put("data", JSONObject().put("video_list", list(
+                request.url().host() == "example.com" -> JSONObject().put("video_info", JSONObject().put("data", JSONObject().put("video_list", list(
                     entry(1080, "h265", "https://example.com/h1080", 1920),
                     entry(480, "bytevc2", "https://example.com/unsupported"))))).toString()
                 else -> "{}"
@@ -382,7 +382,7 @@ class ContentRepositoryPlayerTest {
 
     @Test fun byteVc2NeverWinsTheQualityRace() {
         val (repo, _) = repository { request ->
-            when (request.url.host) {
+            when (request.url().host()) {
                 "api3-normal-sinfonlinea.fqnovel.com" -> JSONObject().put("code", 0).put("data", JSONObject().put("video_model",
                     JSONObject().put("video_list", list(
                         entry(1080, "bytevc2", "https://example.com/unsupported", 1920),
@@ -398,11 +398,11 @@ class ContentRepositoryPlayerTest {
     @Test fun rejectedDeviceRotatesOnceAndFallsBackToLegacyEndpoint() {
         var legacyCalls = 0
         val (repo, store) = repository { request ->
-            val url = request.url.toString()
+            val url = request.url().toString()
             when {
                 url.contains("fqnovel.com") && url.contains("_rticket") -> { legacyCalls++; """{"code":0,"data":{"123":{"video_model":{"fallback_api":"https://example.com/legacy"}}}}""" }
-                request.url.host == "example.com" -> JSONObject().put("video_info", JSONObject().put("data", JSONObject().put("video_list", list(entry(1280, "h265", "https://example.com/720", 720))))).toString()
-                request.url.host == "api3-normal-sinfonlinea.fqnovel.com" || request.url.host == "api5-normal-sinfonlineb.fqnovel.com" -> """{"code":110001,"message":"unknown error"}"""
+                request.url().host() == "example.com" -> JSONObject().put("video_info", JSONObject().put("data", JSONObject().put("video_list", list(entry(1280, "h265", "https://example.com/720", 720))))).toString()
+                request.url().host() == "api3-normal-sinfonlinea.fqnovel.com" || request.url().host() == "api5-normal-sinfonlineb.fqnovel.com" -> """{"code":110001,"message":"unknown error"}"""
                 else -> "{}"
             }
         }
@@ -417,9 +417,9 @@ class ContentRepositoryPlayerTest {
         // register devices; the legacy fixed-device path must still resolve.
         val (repo, store) = repository { request ->
             when {
-                request.url.host == "log.snssdk.com" || request.url.host == "reading.snssdk.com" -> "{}"
-                request.url.host == "api5-normal-sinfonlineb.fqnovel.com" -> """{"Code":0,"data":{"123":{"video_model":{"fallback_api":"https://example.com/legacy"}}}}"""
-                request.url.host == "example.com" -> JSONObject().put("video_info", JSONObject().put("data", JSONObject().put("video_list", list(entry(720, "h264", "https://example.com/avc"))))).toString()
+                request.url().host() == "log.snssdk.com" || request.url().host() == "reading.snssdk.com" -> "{}"
+                request.url().host() == "api5-normal-sinfonlineb.fqnovel.com" -> """{"Code":0,"data":{"123":{"video_model":{"fallback_api":"https://example.com/legacy"}}}}"""
+                request.url().host() == "example.com" -> JSONObject().put("video_info", JSONObject().put("data", JSONObject().put("video_list", list(entry(720, "h264", "https://example.com/avc"))))).toString()
                 else -> "{}"
             }
         }
@@ -432,9 +432,9 @@ class ContentRepositoryPlayerTest {
     @Test fun entirelyUnplayableSourceStillFailsBeforeStartingAudio() {
         val (repo, _) = repository { request ->
             when {
-                request.url.toString().contains("fqnovel.com") && request.url.toString().contains("_rticket") -> """{"code":0,"data":{"123":{"video_model":{"fallback_api":"https://example.com/legacy"}}}}"""
-                request.url.host == "example.com" -> JSONObject().put("video_info", JSONObject().put("data", JSONObject().put("video_list", list(entry(720, "ByteVC2", "https://example.com/unsupported"))))).toString()
-                request.url.host?.endsWith("fqnovel.com") == true -> JSONObject().put("code", 0).put("data", JSONObject().put("video_model",
+                request.url().toString().contains("fqnovel.com") && request.url().toString().contains("_rticket") -> """{"code":0,"data":{"123":{"video_model":{"fallback_api":"https://example.com/legacy"}}}}"""
+                request.url().host() == "example.com" -> JSONObject().put("video_info", JSONObject().put("data", JSONObject().put("video_list", list(entry(720, "ByteVC2", "https://example.com/unsupported"))))).toString()
+                request.url().host()?.endsWith("fqnovel.com") == true -> JSONObject().put("code", 0).put("data", JSONObject().put("video_model",
                     JSONObject().put("video_list", list(entry(720, "ByteVC2", "https://example.com/unsupported"))))).toString()
                 else -> "{}"
             }
@@ -455,7 +455,7 @@ class ContentRepositoryPlayerTest {
         }
         val blob = (byteArrayOf(0xa8.toByte(), 0, 1, 0) + cipher).base64()
         val (repo, _) = repository { request ->
-            when (request.url.host) {
+            when (request.url().host()) {
                 "api3-normal-sinfonlinea.fqnovel.com" -> JSONObject().put("code", 0).put("data", JSONObject().put("video_model",
                     JSONObject().put("key_seed", seed.base64()).put("video_list", list(entry(720, "h265", blob, 1280))))).toString()
                 else -> "{}"

@@ -4,7 +4,7 @@ package com.hongguotv.nativeapp
 import com.hongguotv.core.*
 import org.json.JSONArray
 import org.json.JSONObject
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.HttpUrl
 
 /** Main-thread snapshots. Retain at most 80 small cards, never bitmaps or complete result pages. */
 internal class PhoneControlCatalog(
@@ -54,11 +54,11 @@ internal class PhoneControlCatalog(
             .replace("\\u002F", "/", ignoreCase = true).replace("\\u0026", "&", ignoreCase = true)
             .replace("&amp;", "&")
         val absolute = if (cleaned.startsWith("//")) "https:$cleaned" else cleaned
-        val url = absolute.toHttpUrlOrNull() ?: return ""
-        if (url.username.isNotEmpty() || url.password.isNotEmpty()) return ""
+        val url = HttpUrl.parse(absolute) ?: return ""
+        if (url.username().isNotEmpty() || url.password().isNotEmpty()) return ""
         // Match the TV HTTP client's URL encoding, while keeping the phone page HTTPS-only.
-        val secure = if (secureOnly && url.scheme == "http") url.newBuilder().scheme("https")
-            .port(if (url.port == 80) 443 else url.port).build() else url
+        val secure = if (secureOnly && url.scheme() == "http") url.newBuilder().scheme("https")
+            .port(if (url.port() == 80) 443 else url.port()).build() else url
         return secure.toString().takeIf { it.length <= 8192 }.orEmpty()
     }
 

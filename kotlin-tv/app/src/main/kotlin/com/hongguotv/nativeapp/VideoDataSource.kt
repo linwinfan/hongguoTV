@@ -4,29 +4,26 @@ package com.hongguotv.nativeapp
 // 视频数据源适配：连接播放器读取请求与底层视频数据处理。
 
 import android.net.Uri
-import androidx.media3.common.C
-import androidx.media3.datasource.BaseDataSource
-import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DataSpec
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.extractor.DefaultExtractorsFactory
-import androidx.media3.extractor.mp4.Mp4Extractor
+import com.google.android.exoplayer2.C
+import com.google.android.exoplayer2.upstream.BaseDataSource
+import com.google.android.exoplayer2.upstream.DataSource
+import com.google.android.exoplayer2.upstream.DataSpec
+import com.google.android.exoplayer2.source.ProgressiveMediaSource
+import com.google.android.exoplayer2.extractor.DefaultExtractorsFactory
 import com.hongguotv.core.PlaybackDiagnosticException
 import com.hongguotv.core.RemoteVideo
 import java.io.IOException
 
 /** Identify disposable samples so the video renderer can catch up before decoding them. */
-@androidx.media3.common.util.UnstableApi
 internal fun playbackSourceFactory(dataSource: DataSource.Factory) =
     ProgressiveMediaSource.Factory(
         dataSource,
-        DefaultExtractorsFactory().setMp4ExtractorFlags(
-            Mp4Extractor.FLAG_READ_WITHIN_GOP_SAMPLE_DEPENDENCIES or
-                Mp4Extractor.FLAG_READ_WITHIN_GOP_SAMPLE_DEPENDENCIES_H265
-        ),
+        // TODO(minSdk19): ExoPlayer 2.18 无此 API（Mp4Extractor.FLAG_READ_WITHIN_GOP_SAMPLE_DEPENDENCIES
+        //  / _H265 常量不存在），无法设置对应 Mp4Extractor flags，原型阶段降级为默认 ExtractorsFactory
+        DefaultExtractorsFactory(),
     )
 
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 class VideoDataSource(private val video: RemoteVideo) : BaseDataSource(true) {
     private var position = 0L
     private var remaining = 0L

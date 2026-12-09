@@ -3,7 +3,7 @@ package com.hongguotv.core
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -14,7 +14,7 @@ class PlaybackModelsTest {
     private fun row(height: Int=720, codec: String="h264", url: String="https://example.com/video") = JSONObject().put("vheight",height).put("codec_type",codec).put("main_url",url)
     private fun model(vararg rows: JSONObject)=JSONObject().put("video_list",JSONArray(rows.toList()))
     private fun repository(respond: () -> String) = ContentRepository(OkHttpClient.Builder().addInterceptor { chain ->
-        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(respond().toResponseBody()).build()
+        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(ResponseBody.create(null, respond())).build()
     }.build())
 
     @Test fun arrayAndObjectListsKeepQualityLimits() {
@@ -99,7 +99,7 @@ class PlaybackModelsTest {
     @Test fun httpRejectionIsPermanentButThrottlingAndServerFailuresCanRetry() {
         for(code in listOf(401,403,404,408,429,503)) {
             val repo=ContentRepository(OkHttpClient.Builder().addInterceptor { chain ->
-                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("response").body("{}".toResponseBody()).build()
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("response").body(ResponseBody.create(null, "{}")).build()
             }.build())
             val error=assertThrows(IOException::class.java) { repo.currentStream("123") }
             assertEquals("HTTP $code",code in listOf(401,403,404),error is PlaybackSourceException)
@@ -122,12 +122,12 @@ class PlaybackModelsTest {
 
     @Test fun currentGetEndpointUnwrapsOnlyRequestedEpisode() {
         val repo=ContentRepository(OkHttpClient.Builder().addInterceptor { chain ->
-            assertEquals("GET",chain.request().method)
-            assertEquals("/reading/bookapi/video_tab/multi_video_model/v1/",chain.request().url.encodedPath)
-            assertEquals("123",chain.request().url.queryParameter("video_id"))
+            assertEquals("GET",chain.request().method())
+            assertEquals("/reading/bookapi/video_tab/multi_video_model/v1/",chain.request().url().encodedPath())
+            assertEquals("123",chain.request().url().queryParameter("video_id"))
             val body=JSONObject().put("code",0).put("data",JSONObject().put("video_model_data",
                 JSONObject().put("123",JSONObject().put("video_model",model(row())))))
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toString().toResponseBody()).build()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(ResponseBody.create(null, body.toString())).build()
         }.build())
         assertEquals("720P",repo.currentStream("123").quality)
     }

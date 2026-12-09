@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hongguotv.nativeapp
 
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.PlaybackException
-import androidx.media3.exoplayer.ExoPlaybackException
+import com.google.android.exoplayer2.util.MimeTypes
+import com.google.android.exoplayer2.PlaybackException
+import com.google.android.exoplayer2.ExoPlaybackException
 
 /** Audio decoder failures must never blacklist a video rendition or change its decoder. */
-@androidx.media3.common.util.UnstableApi
 internal fun isVideoDecoderFailure(error: Throwable?): Boolean =
     error is PlaybackException &&
         error.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..
@@ -21,7 +20,6 @@ internal class PlaybackDecoderRecovery {
     @Synchronized fun mode(id: String?, preferred: VideoDecoderMode): VideoDecoderMode =
         if (id in softwareEpisodes) VideoDecoderMode.SOFTWARE_ONLY else preferred
 
-    @androidx.media3.common.util.UnstableApi
     @Synchronized fun trySoftware(
         id: String,
         preferred: VideoDecoderMode,

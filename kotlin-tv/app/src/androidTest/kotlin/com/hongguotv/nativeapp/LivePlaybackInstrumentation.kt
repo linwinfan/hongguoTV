@@ -9,7 +9,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
-import androidx.media3.exoplayer.ExoPlayer
+import com.google.android.exoplayer2.ExoPlayer
 import com.hongguotv.core.ContentRepository
 import com.hongguotv.core.Detail
 

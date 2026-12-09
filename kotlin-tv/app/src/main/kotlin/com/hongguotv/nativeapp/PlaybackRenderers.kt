@@ -4,22 +4,21 @@ package com.hongguotv.nativeapp
 import android.content.Context
 import android.os.Build
 import android.os.Handler
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DecoderReuseEvaluation
-import androidx.media3.exoplayer.DefaultRenderersFactory
-import androidx.media3.exoplayer.Renderer
-import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
-import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
-import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
-import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
-import androidx.media3.exoplayer.video.VideoRendererEventListener
+import com.google.android.exoplayer2.Format
+import com.google.android.exoplayer2.util.MimeTypes
+import com.google.android.exoplayer2.decoder.DecoderReuseEvaluation
+import com.google.android.exoplayer2.DefaultRenderersFactory
+import com.google.android.exoplayer2.Renderer
+import com.google.android.exoplayer2.audio.AudioSink
+import com.google.android.exoplayer2.audio.DefaultAudioSink
+import com.google.android.exoplayer2.audio.DefaultAudioTrackBufferSizeProvider
+import com.google.android.exoplayer2.mediacodec.MediaCodecAdapter
+import com.google.android.exoplayer2.mediacodec.MediaCodecInfo
+import com.google.android.exoplayer2.mediacodec.MediaCodecSelector
+import com.google.android.exoplayer2.video.MediaCodecVideoRenderer
+import com.google.android.exoplayer2.video.VideoRendererEventListener
 
-@UnstableApi
+
 internal fun playbackRenderers(
     context: Context,
     diagnostics: PlaybackDiagnostics? = null,
@@ -46,18 +45,37 @@ internal fun <T> orderVideoDecoders(
 }
 
 // Some HEVC streams declare a higher level than their coded dimensions and frame rate need.
-@UnstableApi
+
 internal fun supportsHevcWithoutLevel(codec: MediaCodecInfo, format: Format): Boolean =
     codec.hardwareAccelerated && format.sampleMimeType == MimeTypes.VIDEO_H265 &&
         format.width > 0 && format.height > 0 && codec.isFormatFunctionallySupported(format) &&
-        codec.isVideoSizeAndRateSupportedV21(format.width, format.height, format.frameRate.toDouble())
+        // 4.4: isVideoSizeAndRateSupportedV21 需 API 21，低版本不做尺寸/帧率限制（视为支持）
+        (Build.VERSION.SDK_INT < 21 ||
+            codec.isVideoSizeAndRateSupportedV21(format.width, format.height, format.frameRate.toDouble()))
 
-@UnstableApi
+
+// TODO(minSdk19): ExoPlayer 2.18 无 MediaCodecVideoRenderer.Builder，原型阶段降级为 2.18 构造直连。
 private class PlaybackVideoRenderer(
-    builder: MediaCodecVideoRenderer.Builder,
+    context: Context,
+    codecAdapterFactory: MediaCodecAdapter.Factory,
+    mediaCodecSelector: MediaCodecSelector,
+    allowedJoiningTimeMs: Long,
+    enableDecoderFallback: Boolean,
+    eventHandler: Handler,
+    eventListener: VideoRendererEventListener,
     private val diagnostics: PlaybackDiagnostics?,
     private val videoDecoderMode: () -> VideoDecoderMode,
-) : MediaCodecVideoRenderer(builder) {
+) : MediaCodecVideoRenderer(
+    context,
+    codecAdapterFactory,
+    mediaCodecSelector,
+    allowedJoiningTimeMs,
+    enableDecoderFallback,
+    eventHandler,
+    eventListener,
+    // TODO(minSdk19): ExoPlayer 2.18 无 MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY 常量，取 2.18 内部默认值 30。
+    MAX_DROPPED_FRAMES_TO_NOTIFY,
+) {
     private var initializedMode: VideoDecoderMode? = null
     override fun getDecoderInfos(
         mediaCodecSelector: MediaCodecSelector,
@@ -112,14 +130,18 @@ private class PlaybackVideoRenderer(
         diagnostics?.videoDecoder = null
         super.onCodecReleased(name)
     }
+
+    companion object {
+        private const val MAX_DROPPED_FRAMES_TO_NOTIFY = 30
+    }
 }
 
-@UnstableApi
+
 internal fun audioExtensionRendererMode(sdk: Int, legacyAudio: Boolean): Int =
     if (legacyAudio && sdk <= 22) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
     else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
 
-@UnstableApi
+
 private class PlaybackRenderers(
     context: Context,
     private val diagnostics: PlaybackDiagnostics?,
@@ -141,17 +163,17 @@ private class PlaybackRenderers(
             if (videoDecoderMode() == VideoDecoderMode.SOFTWARE_ONLY) candidates.filter { it.softwareOnly } else candidates
         }
         // The only bundled extension is the Android 5 audio renderer.
+        // TODO(minSdk19): ExoPlayer 2.18 无 MediaCodecVideoRenderer.Builder，也无
+        //  experimentalSetLateThresholdToDropDecoderInputUs（视频落后音频时提前丢弃可弃帧的
+        //  优化在原型阶段降级为默认行为），改走 2.18 构造直连。
         out += PlaybackVideoRenderer(
-            MediaCodecVideoRenderer.Builder(context)
-                .setCodecAdapterFactory(codecAdapterFactory)
-                .setMediaCodecSelector(videoSelector)
-                .setEnableDecoderFallback(enableDecoderFallback)
-                .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
-                .setEventHandler(eventHandler)
-                .setEventListener(eventListener)
-                .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)
-                // Shed disposable frames before codec work when video falls behind audio.
-                .experimentalSetLateThresholdToDropDecoderInputUs(50_000),
+            context,
+            getCodecAdapterFactory(),
+            videoSelector,
+            allowedVideoJoiningTimeMs,
+            enableDecoderFallback,
+            eventHandler,
+            eventListener,
             diagnostics,
             videoDecoderMode,
         )
@@ -162,11 +184,19 @@ private class PlaybackRenderers(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean,
+        enableOffload: Boolean,
     ): AudioSink? {
         if (Build.VERSION.SDK_INT > 22) {
-            return super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+            return super.buildAudioSink(
+                context,
+                enableFloatOutput,
+                enableAudioTrackPlaybackParams,
+                enableOffload,
+            )
         }
-        return DefaultAudioSink.Builder(context)
+        // TODO(minSdk19): ExoPlayer 2.18 的 DefaultAudioSink.Builder 为无参构造（不接 Context），
+        //  原型阶段按 2.18 签名调整。
+        return DefaultAudioSink.Builder()
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .setAudioTrackBufferSizeProvider(

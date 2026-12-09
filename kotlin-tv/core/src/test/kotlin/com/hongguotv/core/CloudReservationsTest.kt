@@ -2,7 +2,6 @@ package com.hongguotv.core
 
 import java.io.IOException
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -15,19 +14,19 @@ class CloudReservationsTest {
             OkHttpClient.Builder()
                 .addInterceptor { chain ->
                     val request = chain.request()
-                    assertEquals("GET", request.method)
-                    assertEquals("/reading/user/subscribe/list/v0/", request.url.encodedPath)
-                    assertEquals("13", request.url.queryParameter("tab_type"))
-                    assertEquals("20", request.url.queryParameter("limit"))
-                    assertEquals("0", request.url.queryParameter("offset"))
+                    assertEquals("GET", request.method())
+                    assertEquals("/reading/user/subscribe/list/v0/", request.url().encodedPath())
+                    assertEquals("13", request.url().queryParameter("tab_type"))
+                    assertEquals("20", request.url().queryParameter("limit"))
+                    assertEquals("0", request.url().queryParameter("offset"))
                     assertEquals("sessionid=test-account", request.header("Cookie"))
-                    categories += request.url.queryParameter("is_online")!!
+                    categories += request.url().queryParameter("is_online")!!
                     Response.Builder()
                         .request(request)
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
-                        .body("""{"code":0,"data":{"subscribe_items":[]}}""".toResponseBody())
+                        .body(ResponseBody.create(null, """{"code":0,"data":{"subscribe_items":[]}}"""))
                         .build()
                 }
                 .build()
@@ -117,7 +116,7 @@ class CloudReservationsTest {
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
-                        .body("""{"code":100103}""".toResponseBody())
+                        .body(ResponseBody.create(null, """{"code":100103}"""))
                         .build()
                 }
                 .build()

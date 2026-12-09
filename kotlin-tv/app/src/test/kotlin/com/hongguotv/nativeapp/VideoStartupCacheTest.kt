@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hongguotv.nativeapp
 
-import androidx.media3.datasource.DataSpec
+import com.google.android.exoplayer2.upstream.DataSpec
 import com.hongguotv.core.*
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
-import okio.buffer
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,7 +12,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26])
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 class VideoStartupCacheTest {
     @Test
     fun boundedReadsCrossCacheAndHttpRangesAndCanReopenAtASeekPosition() {
@@ -38,7 +36,7 @@ class VideoStartupCacheTest {
                         .code(206)
                         .message("partial")
                         .header("Content-Range", "bytes ${limits[0]}-$end/${file.size}")
-                        .body(file.copyOfRange(limits[0], end + 1).toResponseBody())
+                        .body(ResponseBody.create(null, file.copyOfRange(limits[0], end + 1)))
                         .build()
                 }
                 .build()
@@ -134,7 +132,7 @@ class VideoStartupCacheTest {
 
                             override fun contentLength() = (end - range[0] + 1).toLong()
 
-                            private val buffered = source.buffer()
+                            private val buffered = okio.Okio.buffer(source)
 
                             override fun source() = buffered
                         }
@@ -197,7 +195,7 @@ class VideoStartupCacheTest {
                         .code(206)
                         .message("partial")
                         .header("Content-Range", "bytes ${limits[0]}-$end/${file.size}")
-                        .body(file.copyOfRange(limits[0], end + 1).toResponseBody())
+                        .body(ResponseBody.create(null, file.copyOfRange(limits[0], end + 1)))
                         .build()
                 }
                 .build()

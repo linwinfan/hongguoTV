@@ -3,7 +3,7 @@ package com.hongguotv.core
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -16,7 +16,7 @@ class PlaybackCodecNegotiationTest {
     private fun transport(requests: MutableList<String>, lowerAvc: Boolean) =
         OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            val type = request.url.queryParameter("codec_type")!!
+            val type = request.url().queryParameter("codec_type")!!
             requests += type
             val low = lowerAvc && type == "3"
             val codec = if (low) "h264" else "h265"
@@ -24,7 +24,7 @@ class PlaybackCodecNegotiationTest {
             val height = if (low) 1280 else 1920
             val payload = """{"video_info":{"data":{"video_list":{"video_1":{"codec_type":"$codec","vwidth":$width,"vheight":$height,"main_url":"https://cdn.example.org/$type"}}}}}"""
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(payload.toResponseBody()).build()
+                .body(ResponseBody.create(null, payload)).build()
         }.build()
 
     @Test fun highHevcOnlyPrimaryNegotiatesALowerCompatibleRendition() {

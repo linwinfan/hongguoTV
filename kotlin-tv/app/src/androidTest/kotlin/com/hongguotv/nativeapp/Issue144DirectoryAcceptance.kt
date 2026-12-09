@@ -6,7 +6,7 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
-import androidx.media3.exoplayer.ExoPlayer
+import com.google.android.exoplayer2.ExoPlayer
 import com.hongguotv.core.ContentRepository
 import com.hongguotv.core.Detail
 

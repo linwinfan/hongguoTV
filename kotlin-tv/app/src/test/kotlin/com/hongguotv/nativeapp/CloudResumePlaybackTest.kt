@@ -8,7 +8,6 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,7 +60,7 @@ class CloudResumePlaybackTest {
                         .addInterceptor { chain ->
                             val request = chain.request()
                             val body =
-                                if (request.url.encodedPath == "/detail") {
+                                if (request.url().encodedPath() == "/detail") {
                                     """<script>_ROUTER_DATA={"loaderData":{"detail_page":{"seriesDetail":{"series_id":"71","series_name":"云端续播测试","vid_list":["101","102","103"]}}}};</script>"""
                                 } else """{"Code":110001}"""
                             Response.Builder()
@@ -69,7 +68,7 @@ class CloudResumePlaybackTest {
                                 .protocol(Protocol.HTTP_1_1)
                                 .code(200)
                                 .message("fixture")
-                                .body(body.toResponseBody())
+                                .body(ResponseBody.create(null, body))
                                 .build()
                         }
                         .build(),

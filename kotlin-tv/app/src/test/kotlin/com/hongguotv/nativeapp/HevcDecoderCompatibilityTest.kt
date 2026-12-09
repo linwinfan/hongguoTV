@@ -2,9 +2,9 @@ package com.hongguotv.nativeapp
 
 import android.media.MediaCodecInfo.CodecCapabilities
 import android.media.MediaCodecInfo.CodecProfileLevel
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
-import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import com.google.android.exoplayer2.Format
+import com.google.android.exoplayer2.util.MimeTypes
+import com.google.android.exoplayer2.mediacodec.MediaCodecInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 class HevcDecoderCompatibilityTest {
     private val highLevel = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H265)
         .setCodecs("hvc1.1.6.L186").setWidth(1920).setHeight(1080).setFrameRate(30f).build()

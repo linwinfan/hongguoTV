@@ -61,7 +61,7 @@ class PlaybackDeviceIntegrationTest {
             server.enqueue(MockResponse().setResponseCode(503).setBody("test-only private response"))
             val http = OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
-                chain.proceed(request.newBuilder().url(server.url(request.url.encodedPath)).build())
+                chain.proceed(request.newBuilder().url(server.url(request.url().encodedPath())).build())
             }.build()
             val repository = ContentRepository(http, playbackSession = PlaybackDeviceSession())
 

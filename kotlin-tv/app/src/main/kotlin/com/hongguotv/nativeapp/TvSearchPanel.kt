@@ -28,7 +28,7 @@ internal class TvSearchPanel(
             setHintTextColor(TvStyle.muted)
             isSingleLine = true
             filters = arrayOf(InputFilter.LengthFilter(80))
-            showSoftInputOnFocus = false
+            if (android.os.Build.VERSION.SDK_INT >= 21) setShowSoftInputOnFocus(false)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             setText(initial)
             setSelection(text.length)
@@ -110,7 +110,7 @@ internal class TvSearchPanel(
         }
 
     private fun hideKeyboard() {
-        input.showSoftInputOnFocus = false
+        if (android.os.Build.VERSION.SDK_INT >= 21) input.setShowSoftInputOnFocus(false)
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(input.windowToken, 0)
     }
@@ -202,7 +202,7 @@ internal class TvSearchPanel(
                 action("清空") { input.setText("") },
                 searchButton,
                 action("打开输入法") {
-                    input.showSoftInputOnFocus = true
+                    if (android.os.Build.VERSION.SDK_INT >= 21) input.setShowSoftInputOnFocus(true)
                     input.requestFocus()
                     (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                         .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)

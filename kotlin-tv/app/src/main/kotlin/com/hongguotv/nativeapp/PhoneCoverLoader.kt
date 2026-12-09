@@ -19,7 +19,7 @@ internal class PhoneCoverLoader(private val http: OkHttpClient) {
         synchronized(cache) { cache[url] }?.let { return it }
         val bytes = http.newCall(Request.Builder().url(url).build()).execute().use { response ->
             check(response.isSuccessful) { "封面读取失败" }
-            val body = response.body ?: error("封面为空")
+            val body = response.body() ?: error("封面为空")
             require(body.contentLength() <= 4 * 1024 * 1024) { "封面过大" }
             val out = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
@@ -55,8 +55,8 @@ internal class PhoneCoverLoader(private val http: OkHttpClient) {
 
     fun close() {
         closed = true
-        http.dispatcher.cancelAll()
-        http.connectionPool.evictAll()
+        http.dispatcher()?.cancelAll()
+        http.connectionPool()?.evictAll()
         synchronized(cache) { cache.clear() }
     }
 }

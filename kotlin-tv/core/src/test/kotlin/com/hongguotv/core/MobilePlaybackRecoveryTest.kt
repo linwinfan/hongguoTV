@@ -8,7 +8,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -37,7 +37,7 @@ class MobilePlaybackRecoveryTest {
             deadlines += chain.call().timeout().deadlineNanoTime()
             callTimeouts += chain.call().timeout().timeoutNanos()
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                .code(status).message("fixture").body(body(request).toResponseBody()).apply {
+                .code(status).message("fixture").body(ResponseBody.create(null, body(request))).apply {
                     retryAfter(request)?.let { header("Retry-After", it) }
                 }.build()
         }.build()
@@ -48,16 +48,16 @@ class MobilePlaybackRecoveryTest {
     @Test fun nextEpisodeUsesTheAlternateWhenThePrimaryAndFirstTabAreEmpty() {
         val fixture = Fixture().apply { prime(); requests.clear(); deadlines.clear() }
         fixture.body = { request ->
-            if (request.url.host == PlayRetryPlan.host(1)) model("124") else ""
+            if (request.url().host() == PlayRetryPlan.host(1)) model("124") else ""
         }
 
         val rendition = fixture.repository().streamLadderWithCompatibility("124").renditions.single()
 
         assertEquals("https://example.org/video.mp4", rendition.url)
-        assertEquals(listOf("POST", "GET", "GET"), fixture.requests.map { it.method })
-        assertEquals(PlayRetryPlan.hosts.take(2), fixture.requests.drop(1).map { it.url.host })
-        assertTrue(fixture.requests.drop(1).all { it.url.queryParameter("video_id") == "124" })
-        assertEquals(listOf("101"), fixture.requests.map { it.url.queryParameter("device_id") }.distinct())
+        assertEquals(listOf("POST", "GET", "GET"), fixture.requests.map { it.method() })
+        assertEquals(PlayRetryPlan.hosts.take(2), fixture.requests.drop(1).map { it.url().host() })
+        assertTrue(fixture.requests.drop(1).all { it.url().queryParameter("video_id") == "124" })
+        assertEquals(listOf("101"), fixture.requests.map { it.url().queryParameter("device_id") }.distinct())
         assertEquals(1, fixture.registrations)
         assertEquals(1, fixture.deadlines.distinct().size)
     }
@@ -65,7 +65,7 @@ class MobilePlaybackRecoveryTest {
     @Test fun nextEpisodeUsesLfWhenThePrimaryAndBothTabRoutesAreEmpty() {
         val fixture = Fixture().apply { prime(); requests.clear(); deadlines.clear() }
         fixture.body = { request ->
-            if (request.url.host == PlayRetryPlan.host(2)) model("124") else ""
+            if (request.url().host() == PlayRetryPlan.host(2)) model("124") else ""
         }
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(7)
 
@@ -74,10 +74,10 @@ class MobilePlaybackRecoveryTest {
         }
 
         assertEquals("https://example.org/video.mp4", rendition.url)
-        assertEquals(listOf("POST", "GET", "GET", "GET"), fixture.requests.map { it.method })
-        assertEquals(PlayRetryPlan.hosts, fixture.requests.drop(1).map { it.url.host })
-        assertTrue(fixture.requests.drop(1).all { it.url.queryParameter("video_id") == "124" })
-        assertEquals(listOf("101"), fixture.requests.map { it.url.queryParameter("device_id") }.distinct())
+        assertEquals(listOf("POST", "GET", "GET", "GET"), fixture.requests.map { it.method() })
+        assertEquals(PlayRetryPlan.hosts, fixture.requests.drop(1).map { it.url().host() })
+        assertTrue(fixture.requests.drop(1).all { it.url().queryParameter("video_id") == "124" })
+        assertEquals(listOf("101"), fixture.requests.map { it.url().queryParameter("device_id") }.distinct())
         assertEquals(1, fixture.registrations)
         assertEquals(listOf(deadline), fixture.deadlines.distinct())
     }
@@ -87,7 +87,7 @@ class MobilePlaybackRecoveryTest {
             val timeout = SocketTimeoutException("fixture")
             val fixture = Fixture().apply { prime(); requests.clear() }
             fixture.body = { request ->
-                if (request.url.host == PlayRetryPlan.host(index)) throw timeout
+                if (request.url().host() == PlayRetryPlan.host(index)) throw timeout
                 ""
             }
 
@@ -97,7 +97,7 @@ class MobilePlaybackRecoveryTest {
 
             assertSame(timeout, error)
             assertEquals(1, fixture.registrations)
-            assertEquals(PlayRetryPlan.hosts, fixture.requests.drop(1).map { it.url.host })
+            assertEquals(PlayRetryPlan.hosts, fixture.requests.drop(1).map { it.url().host() })
         }
     }
 
@@ -105,9 +105,9 @@ class MobilePlaybackRecoveryTest {
         for (timedOutHost in PlayRetryPlan.hosts.take(2)) {
             val fixture = Fixture().apply { prime(); requests.clear(); deadlines.clear(); callTimeouts.clear() }
             fixture.body = { request ->
-                if (request.method == "POST" || request.url.host == timedOutHost)
+                if (request.method() == "POST" || request.url().host() == timedOutHost)
                     throw SocketTimeoutException("fixture")
-                if (request.url.host == PlayRetryPlan.host(2)) model("124") else ""
+                if (request.url().host() == PlayRetryPlan.host(2)) model("124") else ""
             }
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(7)
 
@@ -115,11 +115,11 @@ class MobilePlaybackRecoveryTest {
                 fixture.repository().streamLadderWithCompatibility("124")
             }
             assertEquals("https://example.org/video.mp4", ladder.renditions.single().url)
-            assertEquals(PlayRetryPlan.hosts, fixture.requests.drop(1).map { it.url.host })
+            assertEquals(PlayRetryPlan.hosts, fixture.requests.drop(1).map { it.url().host() })
             assertEquals(listOf(deadline), fixture.deadlines.distinct())
             assertTrue(fixture.callTimeouts[0] in 1L..TimeUnit.SECONDS.toNanos(5))
             assertTrue(fixture.callTimeouts[1] > 0 && fixture.callTimeouts[2] > 0)
-            assertEquals(listOf("101"), fixture.requests.map { it.url.queryParameter("device_id") }.distinct())
+            assertEquals(listOf("101"), fixture.requests.map { it.url().queryParameter("device_id") }.distinct())
             assertEquals(1, fixture.registrations)
         }
     }
@@ -127,14 +127,14 @@ class MobilePlaybackRecoveryTest {
     @Test fun emptyAlternatesAfterPrimaryTimeoutKeepTheSessionAndExplainTheFailedStage() {
         val fixture = Fixture().apply { prime(); requests.clear() }
         val timeout = SocketTimeoutException("fixture")
-        fixture.body = { request -> if (request.url.host == "reading.snssdk.com") throw timeout else "" }
+        fixture.body = { request -> if (request.url().host() == "reading.snssdk.com") throw timeout else "" }
 
         val problem = assertThrows(SocketTimeoutException::class.java) {
             fixture.repository().streamLadderWithCompatibility("124")
         }
         assertSame(timeout, problem)
         assertEquals(1, fixture.registrations)
-        assertEquals(listOf("POST", "GET", "GET", "GET", "POST"), fixture.requests.map { it.method })
+        assertEquals(listOf("POST", "GET", "GET", "GET", "POST"), fixture.requests.map { it.method() })
         assertTrue(problem.suppressed.filterIsInstance<PlaybackDiagnosticException>()
             .any { it.detail == "stage=mobile-model route=primary" })
     }
@@ -142,7 +142,7 @@ class MobilePlaybackRecoveryTest {
     @Test fun autoUsesTheCurrentLfModelWhenEveryTabIsEmpty() {
         val fixture = Fixture().apply { prime(); requests.clear(); deadlines.clear() }
         fixture.body = { request ->
-            if (request.method == "POST" && request.url.host == PlayRetryPlan.host(2)) model("124") else ""
+            if (request.method() == "POST" && request.url().host() == PlayRetryPlan.host(2)) model("124") else ""
         }
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(7)
 
@@ -151,9 +151,9 @@ class MobilePlaybackRecoveryTest {
         }
 
         assertEquals("https://example.org/video.mp4", rendition.url)
-        assertEquals(listOf("POST", "GET", "GET", "GET", "POST"), fixture.requests.map { it.method })
-        assertEquals(PlayRetryPlan.hosts + PlayRetryPlan.host(2), fixture.requests.drop(1).map { it.url.host })
-        assertEquals(listOf("101"), fixture.requests.map { it.url.queryParameter("device_id") }.distinct())
+        assertEquals(listOf("POST", "GET", "GET", "GET", "POST"), fixture.requests.map { it.method() })
+        assertEquals(PlayRetryPlan.hosts + PlayRetryPlan.host(2), fixture.requests.drop(1).map { it.url().host() })
+        assertEquals(listOf("101"), fixture.requests.map { it.url().queryParameter("device_id") }.distinct())
         assertEquals(1, fixture.registrations)
         assertEquals(listOf(deadline), fixture.deadlines.distinct())
     }
@@ -162,7 +162,7 @@ class MobilePlaybackRecoveryTest {
         for (scenario in listOf("timeout", "denial", "backoff", "malformed")) {
             val fixture = Fixture().apply { prime(); requests.clear() }
             fixture.body = { request ->
-                if (request.method == "POST" && request.url.host == PlayRetryPlan.host(2)) {
+                if (request.method() == "POST" && request.url().host() == PlayRetryPlan.host(2)) {
                     when (scenario) {
                         "timeout" -> throw SocketTimeoutException("fixture")
                         "denial" -> """{"code":110001}"""
@@ -172,7 +172,7 @@ class MobilePlaybackRecoveryTest {
                 } else ""
             }
             fixture.retryAfter = { request ->
-                "30".takeIf { scenario == "backoff" && request.method == "POST" && request.url.host == PlayRetryPlan.host(2) }
+                "30".takeIf { scenario == "backoff" && request.method() == "POST" && request.url().host() == PlayRetryPlan.host(2) }
             }
 
             val failure = assertThrows(IOException::class.java) {
@@ -181,7 +181,7 @@ class MobilePlaybackRecoveryTest {
 
             assertFalse(scenario, failure is EmptyPlaybackResponseException)
             assertEquals(scenario, 1, fixture.registrations)
-            assertEquals(listOf("POST", "GET", "GET", "GET", "POST"), fixture.requests.map { it.method })
+            assertEquals(listOf("POST", "GET", "GET", "GET", "POST"), fixture.requests.map { it.method() })
             assertTrue(failure.suppressed.filterIsInstance<PlaybackDiagnosticException>()
                 .any { it.detail.contains("alternate-model=lf") })
         }
@@ -192,34 +192,34 @@ class MobilePlaybackRecoveryTest {
             val fixture = Fixture().apply { prime(); requests.clear() }
             val scope = RequestScope()
             fixture.body = { request ->
-                if (request.url.host == PlayRetryPlan.host(2)) {
+                if (request.url().host() == PlayRetryPlan.host(2)) {
                     if (scenario == "http403") throw ContentHttpException(403)
                     if (scenario == "cancelled") scope.cancel()
                 }
                 ""
             }
-            fixture.retryAfter = { request -> "30".takeIf { scenario == "backoff" && request.url.host == PlayRetryPlan.host(2) } }
+            fixture.retryAfter = { request -> "30".takeIf { scenario == "backoff" && request.url().host() == PlayRetryPlan.host(2) } }
 
             assertThrows(IOException::class.java) {
                 scope.run { fixture.repository().streamLadderWithCompatibility("124") }
             }
 
             assertEquals(scenario, 1, fixture.registrations)
-            assertEquals(listOf("POST", "GET", "GET", "GET"), fixture.requests.map { it.method })
+            assertEquals(listOf("POST", "GET", "GET", "GET"), fixture.requests.map { it.method() })
         }
     }
 
     @Test fun backoffFromTheSecondTabStopsBeforeLfAndDoesNotReplaceTheIdentity() {
         val fixture = Fixture().apply { prime(); requests.clear() }
         fixture.body = { "" }
-        fixture.retryAfter = { request -> "30".takeIf { request.url.host == PlayRetryPlan.host(1) } }
+        fixture.retryAfter = { request -> "30".takeIf { request.url().host() == PlayRetryPlan.host(1) } }
 
         assertThrows(PlaybackServiceBackoffException::class.java) {
             fixture.repository().streamLadderWithCompatibility("124")
         }
 
         assertEquals(1, fixture.registrations)
-        assertEquals(PlayRetryPlan.hosts.take(2), fixture.requests.drop(1).map { it.url.host })
+        assertEquals(PlayRetryPlan.hosts.take(2), fixture.requests.drop(1).map { it.url().host() })
     }
 
     @Test fun previouslyWorkingSessionRecoversAfterBothModelsBecomeEmpty() {
@@ -234,9 +234,9 @@ class MobilePlaybackRecoveryTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             requests += request
-            val body = if (expired && request.url.queryParameter("device_id") == "101") "" else model()
+            val body = if (expired && request.url().queryParameter("device_id") == "101") "" else model()
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                .code(200).message("OK").body(body.toResponseBody()).build()
+                .code(200).message("OK").body(ResponseBody.create(null, body)).build()
         }.build()
         val repository = ContentRepository(http, clock = { now }, playbackSession = session)
         assertEquals(1, repository.streamLadderWithCompatibility("123").renditions.size)
@@ -250,18 +250,18 @@ class MobilePlaybackRecoveryTest {
         val resumed = ContentRepository(http, clock = { now }, playbackSession = session)
         assertEquals(1, resumed.streamLadderWithCompatibility("123").renditions.size)
         assertEquals(2, registrations)
-        assertEquals(listOf("POST", "POST", "POST", "GET", "GET", "GET", "POST", "POST"), requests.map { it.method })
-        assertEquals(List(7) { "101" } + "102", requests.map { it.url.queryParameter("device_id") })
+        assertEquals(listOf("POST", "POST", "POST", "GET", "GET", "GET", "POST", "POST"), requests.map { it.method() })
+        assertEquals(List(7) { "101" } + "102", requests.map { it.url().queryParameter("device_id") })
         assertEquals(1, repository.streamLadderWithCompatibility("123").renditions.size)
         assertEquals(2, registrations)
     }
 
     @Test fun aSessionThatPreviouslyPlayedThroughTheTabFallbackCanRecover() {
-        val fixture = Fixture().apply { body = { if (it.method == "POST") "" else model() }; prime() }
-        fixture.body = { if (it.url.queryParameter("device_id") == "101") "" else model() }
+        val fixture = Fixture().apply { body = { if (it.method() == "POST") "" else model() }; prime() }
+        fixture.body = { if (it.url().queryParameter("device_id") == "101") "" else model() }
         fixture.prime()
         assertEquals(2, fixture.registrations)
-        assertEquals(listOf("POST", "GET", "POST", "GET", "GET", "GET", "POST", "POST"), fixture.requests.map { it.method })
+        assertEquals(listOf("POST", "GET", "POST", "GET", "GET", "GET", "POST", "POST"), fixture.requests.map { it.method() })
     }
 
     @Test fun freshEmptyIdentityAndBackgroundFailuresNeverTriggerRegistration() {
@@ -278,7 +278,7 @@ class MobilePlaybackRecoveryTest {
             working.repository().streamLadderWithCompatibility("123", speculative = true)
         }
         assertEquals(1, working.registrations)
-        assertEquals(listOf("POST"), working.requests.map { it.method })
+        assertEquals(listOf("POST"), working.requests.map { it.method() })
     }
 
     @Test fun denialBackoffAndPartialFailuresDoNotRotateAWorkingIdentity() {
@@ -287,7 +287,7 @@ class MobilePlaybackRecoveryTest {
             fixture.body = { request ->
                 when (scenario) {
                     "denial" -> """{"code":110001}"""
-                    "malformed" -> if (request.method == "POST") "" else "not-json"
+                    "malformed" -> if (request.method() == "POST") "" else "not-json"
                     "timeout" -> throw SocketTimeoutException("fixture")
                     else -> ""
                 }
@@ -305,7 +305,7 @@ class MobilePlaybackRecoveryTest {
             fixture.repository().streamLadderWithCompatibility("123")
         }
         assertEquals(2, fixture.registrations)
-        assertEquals(listOf("POST", "GET", "GET", "GET", "POST", "POST", "GET", "GET", "GET", "POST"), fixture.requests.map { it.method })
+        assertEquals(listOf("POST", "GET", "GET", "GET", "POST", "POST", "GET", "GET", "GET", "POST"), fixture.requests.map { it.method() })
         assertEquals(1, fixture.deadlines.distinct().size)
         assertTrue(error.suppressed.filterIsInstance<EmptyPlaybackResponseException>().any { it.allPlaybackModelsEmpty })
         // An unproven replacement must not start a registration loop on subsequent retries.
@@ -339,7 +339,7 @@ class MobilePlaybackRecoveryTest {
             scope.run { fixture.repository().streamLadderWithCompatibility("123") }
         }
         assertSame(original, fixture.session.existing())
-        assertEquals(listOf("POST", "GET", "GET", "GET", "POST"), fixture.requests.map { it.method })
+        assertEquals(listOf("POST", "GET", "GET", "GET", "POST"), fixture.requests.map { it.method() })
         assertEquals(2, fixture.registrations)
     }
 

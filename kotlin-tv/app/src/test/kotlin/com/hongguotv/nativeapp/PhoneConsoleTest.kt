@@ -6,7 +6,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -62,10 +61,10 @@ class PhoneConsoleTest {
         val fetches = AtomicInteger()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             fetches.incrementAndGet()
-            assertEquals("http://example.com/poster.png", chain.request().url.toString())
+            assertEquals("http://example.com/poster.png", chain.request().url().toString())
             assertNull(chain.request().header("Cookie"))
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(output.toByteArray().toResponseBody()).build()
+                .body(ResponseBody.create(null, output.toByteArray())).build()
         }.build()
         fixture(http) { console, _, _ ->
             val catalog = get(console, "catalog") as PhoneControlCatalog
@@ -137,8 +136,8 @@ class PhoneConsoleTest {
         val requests = mutableListOf<String>()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            requests += request.url.encodedPath
-            val data = when (request.url.encodedPath) {
+            requests += request.url().encodedPath()
+            val data = when (request.url().encodedPath()) {
                 "/passport/web/get_qrcode/" -> """{"token":"fixture","qrcode":"aW1hZ2U=","expire_time":60,"qrcode_index_url":"https://reading.snssdk.com/reading_offline/novelread/page/scan-code.html?token=fixture"}"""
                 "/passport/web/check_qrconnect/" -> """{"status":"1"}"""
                 "/passport/web/send_code/" -> """{"retry_time":60}"""
@@ -146,7 +145,7 @@ class PhoneConsoleTest {
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .addHeader("Set-Cookie", "passport_csrf_token=synthetic; Path=/; Secure")
-                .body("""{"message":"success","data":$data}""".toResponseBody()).build()
+                .body(ResponseBody.create(null, """{"message":"success","data":$data}""")).build()
         }.build()
         fixture(http) { console, _, _ ->
             val client = Executors.newSingleThreadExecutor()

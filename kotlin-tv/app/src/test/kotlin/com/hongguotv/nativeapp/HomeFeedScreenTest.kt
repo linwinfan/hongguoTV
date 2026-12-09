@@ -59,8 +59,8 @@ class HomeFeedScreenTest {
             pump(f.screen)
             assertEquals(reads, f.reads())
             assertEquals(12_345L, f.player.saved)
-            f.player.onError?.invoke(androidx.media3.common.PlaybackException("injected video failure", null,
-                androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED))
+            f.player.onError?.invoke(com.google.android.exoplayer2.PlaybackException("injected video failure", null,
+                com.google.android.exoplayer2.PlaybackException.ERROR_CODE_DECODING_FAILED))
             f.player.status?.invoke(TrialStatus.ERROR)
             pump(f.screen)
             assertEquals(reads, f.reads())
@@ -77,8 +77,8 @@ class HomeFeedScreenTest {
             val original = get(f.screen, "clip") as TrialClip
             val reads = f.reads()
             f.player.softwareFallbackAvailable = true
-            f.player.onError?.invoke(androidx.media3.common.PlaybackException("injected video failure", null,
-                androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED))
+            f.player.onError?.invoke(com.google.android.exoplayer2.PlaybackException("injected video failure", null,
+                com.google.android.exoplayer2.PlaybackException.ERROR_CODE_DECODING_FAILED))
             f.player.status?.invoke(TrialStatus.ERROR)
             pump(f.screen)
             val recovered = get(f.screen, "clip") as TrialClip
@@ -537,11 +537,11 @@ class HomeFeedScreenTest {
         override fun canPrefetch() = prefetchEnabled
         override val view = View(activity)
         override var status: ((TrialStatus) -> Unit)? = null
-        override var onError: ((androidx.media3.common.PlaybackException) -> Unit)? = null
+        override var onError: ((com.google.android.exoplayer2.PlaybackException) -> Unit)? = null
         override var onSoftwareOverload: (() -> Unit)? = null
         var softwareFallbackAvailable = false
         var softwareFallbacks = 0
-        override fun trySoftwareFallback(clip: TrialClip, error: androidx.media3.common.PlaybackException): Boolean {
+        override fun trySoftwareFallback(clip: TrialClip, error: com.google.android.exoplayer2.PlaybackException): Boolean {
             if (!softwareFallbackAvailable) return false
             softwareFallbackAvailable = false
             softwareFallbacks++
@@ -719,9 +719,9 @@ class HomeFeedScreenTest {
         }
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            val compatible = request.url.encodedPath == "/novel/player/video_model/v1/"
-            val registering = request.url.encodedPath == "/service/2/device_register/"
-            val optional = request.url.encodedPath in listOf("/service/2/app_alert_check/", "/reading/crypt/registerkey")
+            val compatible = request.url().encodedPath() == "/novel/player/video_model/v1/"
+            val registering = request.url().encodedPath() == "/service/2/device_register/"
+            val optional = request.url().encodedPath() in listOf("/service/2/app_alert_check/", "/reading/crypt/registerkey")
             val body = when {
                 registering -> if (registrations.incrementAndGet() == 1) "" else
                     """{"device_id":"7000000000001234567","install_id":"7000000000007654321"}"""

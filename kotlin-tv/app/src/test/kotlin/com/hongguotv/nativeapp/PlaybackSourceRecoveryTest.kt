@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,26 +43,26 @@ class PlaybackSourceRecoveryTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("fixture")
-            when (request.url.encodedPath) {
+            when (request.url().encodedPath()) {
                 "/novel/player/video_model/v1/" -> {
                     requests += "primary"
                     val model = if (primaryEmpty) "" else
                         """{"data":{"10101":{"video_model":{"video_list":[{"main_url":"https://cdn.example.test/episode.mp4","height":720,"codec_type":"h264"}]}}}}"""
-                    response.code(200).body(model.toResponseBody()).build()
+                    response.code(200).body(ResponseBody.create(null, model)).build()
                 }
                 "/reading/bookapi/video_tab/multi_video_model/v1/" -> {
                     requests += "backup"
                     if (backupWaitsForCdn) assertTrue(cachedCdnStarted.await(1, TimeUnit.SECONDS))
-                    if (request.url.host == "api5-normal-hl.fqnovel.com") alternateBackupFailure?.let { throw it }
+                    if (request.url().host() == "api5-normal-hl.fqnovel.com") alternateBackupFailure?.let { throw it }
                     if (backupTimesOut) throw InterruptedIOException("deadline reached")
-                    response.code(backupStatus).body("".toResponseBody()).build()
+                    response.code(backupStatus).body(ResponseBody.create(null, "")).build()
                 }
                 "/episode.mp4" -> {
                     requests += "cdn"
                     if (primaryEmpty) cachedCdnStarted.countDown()
                     response.code(cdnStatus)
                         .header("Content-Range", "bytes 0-${mp4.lastIndex}/${mp4.size}")
-                        .body(mp4.toResponseBody()).build()
+                        .body(ResponseBody.create(null, mp4)).build()
                 }
                 else -> error("Unexpected playback request")
             }

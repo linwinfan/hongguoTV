@@ -1,14 +1,14 @@
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+    <!-- API 19 基线：Theme.Material 与 android:colorAccent 均为 API 21 资源，4.4 上解析 parent 会启动崩溃，
+         故基线退 Holo；21+ 设备由 values-v21/styles.xml 覆盖回 Material 主题，行为不变。 -->
+    <style name="AppTheme" parent="android:style/Theme.Holo.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:colorAccent">#FF7844</item>
         <item name="android:windowBackground">#202B3B</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:alertDialogTheme">@style/TvDialogTheme</item>
     </style>
-    <style name="TvDialogTheme" parent="android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">#FF7844</item>
+    <style name="TvDialogTheme" parent="android:style/Theme.DeviceDefault.Dialog.Alert">
         <item name="android:windowBackground">@drawable/tv_dialog_surface</item>
         <item name="android:textColorPrimary">#F2F4F8</item>
         <item name="android:textColorSecondary">#C0CCDE</item>

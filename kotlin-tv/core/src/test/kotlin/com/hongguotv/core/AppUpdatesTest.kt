@@ -3,7 +3,7 @@ package com.hongguotv.core
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -31,7 +31,7 @@ class AppUpdatesTest {
     ): AppUpdateRepository = AppUpdateRepository(
         OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                .code(200).message("OK").body(reply(chain.request().url.toString()).toResponseBody()).build()
+                .code(200).message("OK").body(ResponseBody.create(null, reply(chain.request().url().toString()))).build()
         }.build(),
         route = route,
     )

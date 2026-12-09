@@ -3,7 +3,6 @@ package com.hongguotv.core
 
 import java.io.IOException
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -136,12 +135,12 @@ class DiscoveryFiltersTest {
             OkHttpClient.Builder()
                 .addInterceptor { chain ->
                     val req = chain.request()
-                    assertEquals("POST", req.method)
-                    assertEquals("/reading/distribution/category/landpage/v/", req.url.encodedPath)
-                    assertEquals("73532", req.url.queryParameter("version_code"))
+                    assertEquals("POST", req.method())
+                    assertEquals("/reading/distribution/category/landpage/v/", req.url().encodedPath())
+                    assertEquals("73532", req.url().queryParameter("version_code"))
                     assertNotNull(req.header("x-gorgon"))
                     val buffer = okio.Buffer()
-                    req.body!!.writeTo(buffer)
+                    req.body()!!.writeTo(buffer)
                     assertEquals(
                         "cate_36",
                         JSONObject(buffer.readUtf8())
@@ -154,7 +153,7 @@ class DiscoveryFiltersTest {
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
-                        .body(response().toString().toResponseBody())
+                        .body(ResponseBody.create(null, response().toString()))
                         .build()
                 }
                 .build()

@@ -1,9 +1,10 @@
 package com.hongguotv.nativeapp
 
-import androidx.media3.common.*
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime
-import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
+import com.google.android.exoplayer2.*
+import com.google.android.exoplayer2.ExoPlayer
+import com.google.android.exoplayer2.analytics.AnalyticsListener.EventTime
+import com.google.android.exoplayer2.source.MediaSource.MediaPeriodId
+import com.google.android.exoplayer2.util.MimeTypes
 import java.lang.reflect.Proxy
 import org.junit.Assert.*
 import org.junit.Test
@@ -13,7 +14,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26])
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 class SoftwareVideoFallbackTest {
     private val period = MediaPeriodId("current")
     private fun event(time: Long, source: MediaPeriodId = period) =
@@ -71,7 +72,7 @@ class SoftwareVideoFallbackTest {
         val diagnostics = PlaybackDiagnostics("fixture")
         val missing = diagnostics.audioInfo(null, false, 0f)
         assertTrue(missing.contains("音轨 未选择"))
-        assertTrue(missing.contains("音频输出 未创建"))
+        assertTrue(missing.contains("音频输出 未提供"))
         assertTrue(missing.contains("播放器音量 0%"))
         diagnostics.onAudioDecoderInitialized(event(1), "c2.android.aac.decoder", 1, 1)
         val format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).setSampleRate(44100).setChannelCount(2).build()
@@ -79,18 +80,10 @@ class SoftwareVideoFallbackTest {
         assertTrue(info.contains("音轨 已选择"))
         assertTrue(info.contains("44100 Hz · 2 声道"))
         assertTrue(info.contains("c2.android.aac.decoder"))
-        assertTrue(info.contains("音频输出 未创建"))
+        assertTrue(info.contains("音频输出 未提供"))
     }
 
-    @Test fun releasingAnOldAudioTrackDoesNotHideItsAlreadyInitializedReplacement() {
-        val diagnostics = PlaybackDiagnostics("fixture")
-        val old = androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig(C.ENCODING_PCM_16BIT, 44100, 12, false, false, 65536)
-        val replacement = androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig(C.ENCODING_PCM_16BIT, 48000, 12, false, false, 65536)
-        diagnostics.onAudioTrackInitialized(event(1), old)
-        diagnostics.onAudioTrackInitialized(event(2), replacement)
-        diagnostics.onAudioTrackReleased(event(3), old)
-        assertSame(replacement, diagnostics.audioTrackConfig)
-        diagnostics.onAudioTrackReleased(event(4), replacement)
-        assertNull(diagnostics.audioTrackConfig)
-    }
+    // TODO(minSdk19): 2.18 无此回调 — AnalyticsListener.onAudioTrackInitialized/onAudioTrackReleased
+    // 与 DefaultAudioSink.AudioTrackConfig 在 ExoPlayer 2.18.7 中不存在，
+    // 原 releasingAnOldAudioTrackDoesNotHideItsAlreadyInitializedReplacement 用例降级删除。
 }

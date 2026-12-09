@@ -23,12 +23,15 @@ import android.text.TextUtils
 import android.view.*
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
-import androidx.media3.common.*
-import androidx.media3.exoplayer.DecoderCounters
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.analytics.AnalyticsListener
-import androidx.media3.ui.PlayerView
+import androidx.core.view.ViewCompat
+import com.google.android.exoplayer2.*
+import com.google.android.exoplayer2.DefaultLoadControl
+import com.google.android.exoplayer2.ExoPlayer
+import com.google.android.exoplayer2.analytics.AnalyticsListener
+import com.google.android.exoplayer2.audio.AudioAttributes
+import com.google.android.exoplayer2.decoder.DecoderCounters
+import com.google.android.exoplayer2.ui.PlayerView
+import com.google.android.exoplayer2.util.MimeTypes
 import com.hongguotv.core.*
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -40,7 +43,7 @@ private const val FIRST_FRAME_STALL_MILLIS = 20_000L
 private const val FIRST_FRAME_PROGRESS_WINDOW_MILLIS = 3_000L
 private const val RETURN_TO_INTERFACE_SCALE = "return_to_interface_scale"
 
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 class MainActivity : Activity() {
     private val bg get() = TvStyle.background
     private val surface get() = TvStyle.surface
@@ -163,11 +166,12 @@ class MainActivity : Activity() {
     private var relaySpeedWatch: Runnable? = null
     private val relayStore by lazy { RelayStore(this) }
     private val relayHttp: okhttp3.OkHttpClient by lazy {
+        NetTls.configure(
         okhttp3.OkHttpClient.Builder()
             .connectTimeout(2, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
             .callTimeout(8, TimeUnit.SECONDS)
-            .build()
+            ).build()
     }
     private val preparedNext =
         PreparedSlot<OpenedStream>({ android.os.SystemClock.elapsedRealtime() })
@@ -387,36 +391,40 @@ class MainActivity : Activity() {
     private var foreground = false
     private lateinit var connectivity: ConnectivityManager
     private var networkRegistered = false
-    private val networkCallback =
-        object : ConnectivityManager.NetworkCallback() {
-            private fun changed() {
-                main.post {
-                    phoneConsole.networkChanged()
-                    if (connectivity.isActiveNetworkMetered || !networkAvailable()) cancelPrefetch()
-                    if (foreground && screen == "player" && playError && autoRecovery)
-                        scheduleRecovery()
+    private var networkReceiver: android.content.BroadcastReceiver? = null
+    private fun onNetworkChanged() {
+        main.post {
+            phoneConsole.networkChanged()
+            if (connectivity.isActiveNetworkMetered || !networkAvailable()) cancelPrefetch()
+            if (foreground && screen == "player" && playError && autoRecovery)
+                scheduleRecovery()
+        }
+    }
+
+    // ConnectivityManager.NetworkCallback 是 API 21 引入的类：4.4 上不实例化，注册点退 CONNECTIVITY_ACTION 广播。
+    private val networkCallback: ConnectivityManager.NetworkCallback? =
+        if (android.os.Build.VERSION.SDK_INT >= 21)
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    onNetworkChanged()
+                }
+
+                override fun onLost(network: Network) {
+                    onNetworkChanged()
+                }
+
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    capabilities: NetworkCapabilities,
+                ) {
+                    onNetworkChanged()
+                }
+
+                override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+                    onNetworkChanged()
                 }
             }
-
-            override fun onAvailable(network: Network) {
-                changed()
-            }
-
-            override fun onLost(network: Network) {
-                changed()
-            }
-
-            override fun onCapabilitiesChanged(
-                network: Network,
-                capabilities: NetworkCapabilities,
-            ) {
-                changed()
-            }
-
-            override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
-                changed()
-            }
-        }
+        else null
     private val retryRunnable = Runnable {
         retryPending = false
         if (foreground && screen == "player" && playError && autoRecovery) {
@@ -774,16 +782,13 @@ class MainActivity : Activity() {
             }
         connectivity = NetworkCompat.manager(this)
         runCatching {
-            if (android.os.Build.VERSION.SDK_INT >= 24)
-                connectivity.registerDefaultNetworkCallback(networkCallback)
-            else
-                connectivity.registerNetworkCallback(
-                    android.net.NetworkRequest.Builder()
-                        .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                        .build(),
-                    networkCallback,
-                )
-            networkRegistered = true
+            val callback = networkCallback
+            if (callback != null) {
+                NetworkCompat.register(connectivity, callback)
+                networkRegistered = true
+            } else {
+                networkReceiver = NetworkCompat.registerLegacy(this) { onNetworkChanged() }
+            }
         }
         favoriteMonitor = FavoriteMonitor(library, repository) { refreshFavoriteLabels() }
         mediaSession =
@@ -2821,7 +2826,7 @@ class MainActivity : Activity() {
         val image = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = TvStyle.shape(this@MainActivity, TvStyle.surface, radius = 7)
-            clipToOutline = true
+            if (android.os.Build.VERSION.SDK_INT >= 21) clipToOutline = true
         }
         hero.addView(
             image,
@@ -3222,7 +3227,9 @@ class MainActivity : Activity() {
             view.post { if (playerView === view) applyVideoRotation() }
             persistentBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 1000
-                progressTintList = android.content.res.ColorStateList.valueOf(accent)
+                if (Build.VERSION.SDK_INT >= 21) {
+                    progressTintList = android.content.res.ColorStateList.valueOf(accent)
+                } // 4.4: tint 不可用，视觉降级
                 isFocusable = false
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 visibility = View.GONE
@@ -3282,8 +3289,10 @@ class MainActivity : Activity() {
             progressBar =
                 ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
                     max = 1000
-                    progressTintList = android.content.res.ColorStateList.valueOf(accent)
-                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(surface)
+                    if (Build.VERSION.SDK_INT >= 21) {
+                        progressTintList = android.content.res.ColorStateList.valueOf(accent)
+                        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(surface)
+                    } // 4.4: tint 不可用，视觉降级
                 }
             hud.addView(progressBar, lp(-1, dp(4)))
             touchSeekBar = buildTouchSeekBar().also { hud.addView(it, lp(-1, dp(48))) }
@@ -3549,9 +3558,9 @@ class MainActivity : Activity() {
         if (http == null) return
         // Closing an idle TLS connection can write close_notify; keep it off the UI thread.
         networkCleanup.execute {
-            http.dispatcher.cancelAll()
-            http.connectionPool.evictAll()
-            http.dispatcher.executorService.shutdown()
+            http.dispatcher().cancelAll()
+            http.connectionPool().evictAll()
+            http.dispatcher().executorService()?.shutdown()
         }
     }
 
@@ -3998,7 +4007,7 @@ class MainActivity : Activity() {
                     player = it
                     playerDiagnostics = diagnostics
                     // Buffer the start of the queued episode once current media loading settles.
-                    it.preloadConfiguration = ExoPlayer.PreloadConfiguration(2_000_000L)
+                    // TODO(minSdk19): ExoPlayer 2.18 无此 API，原型阶段降级（preloadConfiguration 删除）
                     it.addListener(bufferingIndicator)
                     playerView?.player = it
                     it.setAudioAttributes(
@@ -4072,8 +4081,8 @@ class MainActivity : Activity() {
         controls.removeAllViews()
         controls.visibility = View.GONE
         val source =
-            androidx.media3.exoplayer.hls.HlsMediaSource.Factory(
-                androidx.media3.datasource.DefaultDataSource.Factory(this),
+            com.google.android.exoplayer2.source.hls.HlsMediaSource.Factory(
+                com.google.android.exoplayer2.upstream.DefaultDataSource.Factory(this),
             )
                 .createMediaSource(
                     MediaItem.Builder()
@@ -4553,9 +4562,11 @@ class MainActivity : Activity() {
             max = 1000
             tag = "touch-playback-progress"
             contentDescription = "播放进度"
-            progressTintList = android.content.res.ColorStateList.valueOf(accent)
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(surface)
-            thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+            if (Build.VERSION.SDK_INT >= 21) {
+                progressTintList = android.content.res.ColorStateList.valueOf(accent)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(surface)
+                thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+            } // 4.4: tint 不可用，视觉降级
             isFocusable = false
             isEnabled = false
             visibility = View.GONE
@@ -4997,9 +5008,9 @@ class MainActivity : Activity() {
 
     private fun frameResizeMode() =
         when (library.frameMode) {
-            VideoFrameMode.FIT -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-            VideoFrameMode.ZOOM -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            VideoFrameMode.FILL -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+            VideoFrameMode.FIT -> com.google.android.exoplayer2.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+            VideoFrameMode.ZOOM -> com.google.android.exoplayer2.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            VideoFrameMode.FILL -> com.google.android.exoplayer2.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
         }
 
     private fun showFramePicker(anchor: TextView, inPlayer: Boolean) {
@@ -5943,7 +5954,10 @@ class MainActivity : Activity() {
         gradualPreloader?.close()
         generation++
         cancelWork()
-        if (networkRegistered) connectivity.unregisterNetworkCallback(networkCallback)
+        // NetworkCallback 仅在 API 21+ 注册（见 networkCallback 定义），4.4 走广播接收器注销。
+        if (Build.VERSION.SDK_INT >= 21 && networkRegistered)
+            connectivity.unregisterNetworkCallback(networkCallback!!)
+        NetworkCompat.unregisterLegacy(this, networkReceiver)
         social.destroy()
         favoriteMonitor.destroy()
         tvTools.destroy()
@@ -5962,9 +5976,9 @@ class MainActivity : Activity() {
         networkCleanup.shutdown()
         Thread(
                 {
-                    repository.http.dispatcher.cancelAll()
-                    repository.http.connectionPool.evictAll()
-                    repository.http.dispatcher.executorService.shutdown()
+                    repository.http.dispatcher().cancelAll()
+                    repository.http.connectionPool().evictAll()
+                    repository.http.dispatcher().executorService()?.shutdown()
                 },
                 "hongguotv-network-cleanup",
             )

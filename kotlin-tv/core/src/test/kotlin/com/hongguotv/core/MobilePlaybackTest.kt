@@ -4,11 +4,11 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import okhttp3.OkHttpClient
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import okio.Buffer
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -31,7 +31,7 @@ class MobilePlaybackTest {
         .addInterceptor { chain ->
             inspect(chain.request())
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                .code(200).message("OK").body(body.toResponseBody()).build()
+                .code(200).message("OK").body(ResponseBody.create(null, body)).build()
         }.build()
     private val signer = MobilePlaybackSigner { url, _, _ -> MobileSignedRequest(url, emptyMap()) }
 
@@ -52,11 +52,11 @@ class MobilePlaybackTest {
             val request = chain.request()
             requests++
             val payload = if (requests == 1) {
-                assertEquals("reading.snssdk.com", request.url.host)
-                assertEquals("74732", request.url.queryParameter("version_code"))
-                assertEquals("/novel/player/video_model/v1/", request.url.encodedPath)
+                assertEquals("reading.snssdk.com", request.url().host())
+                assertEquals("74732", request.url().queryParameter("version_code"))
+                assertEquals("/novel/player/video_model/v1/", request.url().encodedPath())
                 assertEquals("local-test-only", request.header("X-Medusa"))
-                assertArrayEquals(signedBody, Buffer().apply { request.body!!.writeTo(this) }.readByteArray())
+                assertArrayEquals(signedBody, Buffer().apply { request.body()!!.writeTo(this) }.readByteArray())
                 val body = JSONObject(GZIPInputStream(signedBody.inputStream()).reader().readText())
                 assertEquals("123", body.getString("video_id"))
                 assertEquals(4, body.getInt("device_level"))
@@ -66,14 +66,14 @@ class MobilePlaybackTest {
                 JSONObject().put("code", 0)
                     .put("data", apiModel.getJSONObject("data").getJSONObject("123")).toString()
             } else {
-                assertEquals("vas.example.org", request.url.host)
-                assertEquals("1", request.url.queryParameter("codec_type"))
+                assertEquals("vas.example.org", request.url().host())
+                assertEquals("1", request.url().queryParameter("codec_type"))
                 assertNull(request.header("X-Medusa"))
                 assertNull(request.header("Cookie"))
                 """{"video_info":{"data":{"video_list":{"video_1":{"codec_type":"h265","vwidth":1920,"vheight":1080,"main_url":"https://example.org/cdn.mp4"}}}}}"""
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(payload.toResponseBody()).build()
+                .body(ResponseBody.create(null, payload)).build()
         }.build()
         val ladder = MobilePlayback.ladder("123", device, transport, native, 1000)
         assertEquals(2, requests)
@@ -93,7 +93,7 @@ class MobilePlaybackTest {
             val response = JSONObject(model(stringModel = stringModel))
             response.put("data", response.getJSONObject("data").getJSONObject("123"))
             val result = MobilePlayback.ladder("123", device, http(response.toString()) { request ->
-                val bytes = Buffer().apply { request.body!!.writeTo(this) }.readByteArray()
+                val bytes = Buffer().apply { request.body()!!.writeTo(this) }.readByteArray()
                 assertArrayEquals(signedBody, bytes)
                 val body = JSONObject(GZIPInputStream(bytes.inputStream()).reader().readText())
                 assertEquals("123", body.getString("video_id"))
@@ -128,12 +128,12 @@ class MobilePlaybackTest {
             MobileSignedRequest(target, mapOf("X-Argus" to "test-signature"))
         }
         MobilePlayback.ladder("123", device, http(model()) { request ->
-            val bytes = Buffer().apply { request.body!!.writeTo(this) }.readByteArray()
+            val bytes = Buffer().apply { request.body()!!.writeTo(this) }.readByteArray()
             assertArrayEquals(signed, bytes)
-            assertEquals(url, request.url.toString())
-            assertEquals("/novel/player/multi_video_model/player/v1", request.url.encodedPath)
-            assertEquals("123456", request.url.queryParameter("device_id"))
-            assertEquals("654321", request.url.queryParameter("iid"))
+            assertEquals(url, request.url().toString())
+            assertEquals("/novel/player/multi_video_model/player/v1", request.url().encodedPath())
+            assertEquals("123456", request.url().queryParameter("device_id"))
+            assertEquals("654321", request.url().queryParameter("iid"))
             assertEquals("gzip", request.header("Content-Encoding"))
             assertEquals("test-signature", request.header("X-Argus"))
             assertNull(request.header("Cookie"))
@@ -180,21 +180,21 @@ class MobilePlaybackTest {
         val rendition = repository.streamLadderWithCompatibility("123").renditions.single()
         assertEquals("https://example.org/video", rendition.url)
         assertEquals(720, rendition.quality)
-        assertEquals(listOf("POST", "GET"), requests.map { it.method })
-        assertEquals("123", requests[1].url.queryParameter("video_id"))
+        assertEquals(listOf("POST", "GET"), requests.map { it.method() })
+        assertEquals("123", requests[1].url().queryParameter("video_id"))
         for (parameter in listOf("iid", "device_id", "cdid")) {
-            assertEquals(requests[0].url.queryParameter(parameter), requests[1].url.queryParameter(parameter))
+            assertEquals(requests[0].url().queryParameter(parameter), requests[1].url().queryParameter(parameter))
         }
         val recovery = requests[1]
         for (parameter in listOf("version_name", "version_code", "channel", "device_type", "os_version")) {
-            assertEquals(requests[0].url.queryParameter(parameter), recovery.url.queryParameter(parameter))
+            assertEquals(requests[0].url().queryParameter(parameter), recovery.url().queryParameter(parameter))
         }
         // The previous fallback passed all response fixtures while still emitting v3 signatures.
         val ts = recovery.header("x-khronos")!!.toInt()
         val medusa = decode64(recovery.header("x-medusa")!!)
         assertEquals(5, medusa.i32(0, true) xor ts)
-        assertEquals(0, Signer(mobileV5 = true).branch(recovery.url.encodedQuery!!, ByteArray(0), ts))
-        assertNull(recovery.body)
+        assertEquals(0, Signer(mobileV5 = true).branch(recovery.url().encodedQuery()!!, ByteArray(0), ts))
+        assertNull(recovery.body())
         for (header in listOf("Cookie", "Content-Encoding", "Content-Type", "x-ss-stub", "x-argus", "x-gorgon")) {
             assertNull(header, recovery.header(header))
         }
@@ -205,13 +205,13 @@ class MobilePlaybackTest {
             MobilePlaybackSigner { url, bytes, identity ->
                 assertTrue(bytes.isEmpty())
                 assertEquals(device, identity)
-                val parsed = url.toHttpUrl()
+                val parsed = HttpUrl.parse(url)!!
                 assertEquals("123", parsed.queryParameter("video_id"))
                 assertEquals("", parsed.queryParameter("from_video_id"))
                 MobileSignedRequest(parsed.newBuilder().setQueryParameter("_rticket", "1001").build().toString(),
                     mapOf("x-medusa" to "signed-query", "x-ss-stub" to "empty-body-digest"))
             }).build()
-        assertEquals("1001", request.url.queryParameter("_rticket"))
+        assertEquals("1001", request.url().queryParameter("_rticket"))
         assertEquals("signed-query", request.header("x-medusa"))
         assertNull(request.header("x-ss-stub"))
 
@@ -221,7 +221,7 @@ class MobilePlaybackTest {
         assertThrows(IOException::class.java) {
             scope.run { repo.streamLadderWithCompatibility("123", onPrimaryEmpty = scope::cancel) }
         }
-        assertEquals(listOf("POST"), requests.map { it.method })
+        assertEquals(listOf("POST"), requests.map { it.method() })
     }
 
     @Test fun emptyModelsRetainResponseDiagnosticsForRecovery() {
@@ -239,7 +239,7 @@ class MobilePlaybackTest {
         models.forEach { assertEquals("mobile-model=200/0B", (it.suppressed.single() as PlaybackDiagnosticException).detail) }
         val tab = error.suppressed.filterIsInstance<PlaybackDiagnosticException>().single()
         assertEquals("video-tab-empty G:b=200/0B/h1 G:hl=200/0B/h1 G:lf=200/0B/h1 alternate-model=lf/empty", tab.detail)
-        assertEquals(listOf("POST", "GET", "GET", "GET", "POST"), requests.map { it.method })
+        assertEquals(listOf("POST", "GET", "GET", "GET", "POST"), requests.map { it.method() })
     }
 
     @Test fun emptyPrimaryDefersBackgroundWorkAcrossRepositoriesUntilRecoveryOrExpiry() {
@@ -280,7 +280,7 @@ class MobilePlaybackTest {
         assertEquals("mobile-model=200/0B", (primary.suppressed.single() as PlaybackDiagnosticException).detail)
         val tab = error.suppressed.filterIsInstance<PlaybackDiagnosticException>().single()
         assertTrue(tab.detail.startsWith("video-tab ") && tab.detail.endsWith("=timeout"))
-        assertEquals(listOf("POST", "GET", "GET", "GET"), requests.map { it.method })
+        assertEquals(listOf("POST", "GET", "GET", "GET"), requests.map { it.method() })
     }
 
     @Test fun tabDeadlineUsesAnAlternateWithinTheSamePlaybackDeadline() {
@@ -296,11 +296,11 @@ class MobilePlaybackTest {
         }
 
         assertEquals("https://example.org/video", rendition.url)
-        assertEquals(listOf("POST", "GET", "GET"), requests.map { it.method })
-        assertEquals(PlayRetryPlan.hosts.take(2), requests.drop(1).map { it.url.host })
-        assertEquals(listOf("123", "123"), requests.drop(1).map { it.url.queryParameter("video_id") })
+        assertEquals(listOf("POST", "GET", "GET"), requests.map { it.method() })
+        assertEquals(PlayRetryPlan.hosts.take(2), requests.drop(1).map { it.url().host() })
+        assertEquals(listOf("123", "123"), requests.drop(1).map { it.url().queryParameter("video_id") })
         for (parameter in listOf("iid", "device_id", "cdid")) {
-            assertEquals(1, requests.map { it.url.queryParameter(parameter) }.distinct().size)
+            assertEquals(1, requests.map { it.url().queryParameter(parameter) }.distinct().size)
         }
         assertEquals(listOf(end), deadlines.map { it.first }.distinct())
         assertTrue(deadlines[1].second in 1L until java.util.concurrent.TimeUnit.SECONDS.toNanos(6))
@@ -318,15 +318,15 @@ class MobilePlaybackTest {
             assertSame(timeout, assertThrows(java.io.InterruptedIOException::class.java) {
                 repository.streamLadderWithCompatibility("123")
             })
-            assertEquals(listOf("POST", "GET"), requests.map { it.method })
-            assertEquals(listOf(PlayRetryPlan.host(2), PlayRetryPlan.host(2)), requests.map { it.url.host })
+            assertEquals(listOf("POST", "GET"), requests.map { it.method() })
+            assertEquals(listOf(PlayRetryPlan.host(2), PlayRetryPlan.host(2)), requests.map { it.url().host() })
             assertEquals(false, session.routeHealthy(PlaybackRouteTag.LF))
             assertNull(session.routeHealthy(PlaybackRouteTag.HL))
 
             requests.clear()
             val empty = repositoryWithModels("", tab = "", requests = requests, session = session, alternateTab = model())
             assertThrows(EmptyPlaybackResponseException::class.java) { empty.streamLadderWithCompatibility("123") }
-            assertEquals(listOf(PlayRetryPlan.host(2), PlayRetryPlan.host(2)), requests.map { it.url.host })
+            assertEquals(listOf(PlayRetryPlan.host(2), PlayRetryPlan.host(2)), requests.map { it.url().host() })
         } finally {
             PlaybackRoutePreference.pinned = previous
         }
@@ -345,7 +345,7 @@ class MobilePlaybackTest {
         val emptyResponses = error.suppressed.filterIsInstance<EmptyPlaybackResponseException>()
         assertEquals(2, emptyResponses.size)
         assertTrue(emptyResponses.none { it.allPlaybackModelsEmpty })
-        assertEquals(listOf("POST", "GET", "GET", "GET"), requests.map { it.method })
+        assertEquals(listOf("POST", "GET", "GET", "GET"), requests.map { it.method() })
     }
 
     @Test fun tabDenialDoesNotTryAnAlternateHost() {
@@ -357,7 +357,7 @@ class MobilePlaybackTest {
             repository.streamLadderWithCompatibility("123")
         }
 
-        assertEquals(listOf("POST", "GET"), requests.map { it.method })
+        assertEquals(listOf("POST", "GET"), requests.map { it.method() })
     }
 
     @Test fun firstTabWithRetryAfterDoesNotTryAnAlternateHost() {
@@ -368,7 +368,7 @@ class MobilePlaybackTest {
         assertThrows(PlaybackServiceBackoffException::class.java) {
             repository.streamLadderWithCompatibility("123")
         }
-        assertEquals(listOf("POST", "GET"), requests.map { it.method })
+        assertEquals(listOf("POST", "GET"), requests.map { it.method() })
     }
 
     @Test fun explicitAlternateRejectionSurfacesAfterATabTimeout() {
@@ -381,7 +381,7 @@ class MobilePlaybackTest {
             repository.streamLadderWithCompatibility("123")
         }
 
-        assertEquals(listOf("POST", "GET", "GET"), requests.map { it.method })
+        assertEquals(listOf("POST", "GET", "GET"), requests.map { it.method() })
     }
 
     @Test fun tabFallbackDoesNotSelectAnotherEpisode() {
@@ -393,7 +393,7 @@ class MobilePlaybackTest {
         }
         assertEquals("stage=mobile-model", error.detail)
         assertFalse(error.allPlaybackModelsEmpty)
-        assertEquals(listOf("POST", "GET"), requests.map { it.method })
+        assertEquals(listOf("POST", "GET"), requests.map { it.method() })
     }
 
     @Test fun bytevc2OnlyTabModelUsesAlternateMobileHostWithTheSameIdentity() {
@@ -413,11 +413,11 @@ class MobilePlaybackTest {
                 "GET" to "api5-normal-sinfonlineb.fqnovel.com",
                 "POST" to "api5-normal-sinfonlineb.fqnovel.com",
             ),
-            requests.map { it.method to it.url.host },
+            requests.map { it.method() to it.url().host() },
         )
-        assertEquals(requests[0].url.encodedPath, requests[2].url.encodedPath)
+        assertEquals(requests[0].url().encodedPath(), requests[2].url().encodedPath())
         for (parameter in listOf("iid", "device_id", "cdid")) {
-            assertEquals(listOf(requests[0].url.queryParameter(parameter)), requests.map { it.url.queryParameter(parameter) }.distinct())
+            assertEquals(listOf(requests[0].url().queryParameter(parameter)), requests.map { it.url().queryParameter(parameter) }.distinct())
         }
     }
 
@@ -438,7 +438,7 @@ class MobilePlaybackTest {
         assertTrue(error.suppressed.filterIsInstance<PlaybackDiagnosticException>().any {
             it.detail.startsWith("video-tab-no-compatible-source ") && it.detail.endsWith("alternate-model=b")
         })
-        assertEquals(listOf("POST", "GET", "POST"), requests.map { it.method })
+        assertEquals(listOf("POST", "GET", "POST"), requests.map { it.method() })
     }
 
     @Test fun healthyModelAndUpstreamBackoffDoNotUseTab() {
@@ -449,7 +449,7 @@ class MobilePlaybackTest {
         assertThrows(PlaybackServiceBackoffException::class.java) {
             busy.streamLadderWithCompatibility("123")
         }
-        assertEquals(listOf("POST", "POST"), requests.map { it.method })
+        assertEquals(listOf("POST", "POST"), requests.map { it.method() })
     }
 
     private fun repositoryWithModels(
@@ -470,18 +470,18 @@ class MobilePlaybackTest {
             requests += request
             val timeout = chain.call().timeout()
             deadlines?.add(timeout.deadlineNanoTime() to timeout.timeoutNanos())
-            val alternate = request.method == "GET" && request.url.host == PlayRetryPlan.host(1)
-            if (request.method == "GET" && tabFailure != null && (!alternate || alternateTab == null)) throw tabFailure
+            val alternate = request.method() == "GET" && request.url().host() == PlayRetryPlan.host(1)
+            if (request.method() == "GET" && tabFailure != null && (!alternate || alternateTab == null)) throw tabFailure
             val body = when {
                 alternate && alternateTab != null -> alternateTab
-                request.method == "GET" -> tab
-                request.url.host == "api5-normal-sinfonlineb.fqnovel.com" ->
+                request.method() == "GET" -> tab
+                request.url().host() == "api5-normal-sinfonlineb.fqnovel.com" ->
                     checkNotNull(alternateMobile) { "Unexpected alternate mobile model request" }
                 else -> mobile
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                .code(200).message("OK").body(body.toResponseBody()).apply {
-                    (if (request.method == "GET") tabRetryAfter else retryAfter)?.let { header("Retry-After", it) }
+                .code(200).message("OK").body(ResponseBody.create(null, body)).apply {
+                    (if (request.method() == "GET") tabRetryAfter else retryAfter)?.let { header("Retry-After", it) }
                 }.build()
         }.build()
         return ContentRepository(http = client, clock = clock, playbackSession = session)

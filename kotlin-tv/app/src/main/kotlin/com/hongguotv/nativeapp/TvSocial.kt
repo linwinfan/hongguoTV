@@ -8,7 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.*
 import android.widget.*
-import androidx.media3.common.Player
+import com.google.android.exoplayer2.Player
 import com.hongguotv.core.*
 import java.util.concurrent.Executors
 import org.json.JSONObject

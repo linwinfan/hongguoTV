@@ -346,8 +346,11 @@ class HomeScreen(
                                 max = 100
                                 progress = entry?.progress ?: 0
                                 visibility = if (entry?.progress == null) INVISIBLE else VISIBLE
-                                progressTintList =
-                                    android.content.res.ColorStateList.valueOf(accent)
+                                if (android.os.Build.VERSION.SDK_INT >= 21) {
+                                    progressTintList =
+                                        android.content.res.ColorStateList.valueOf(accent)
+                                }
+                                // 4.4: tint 不可用，视觉降级
                             }
                     view.addView(title)
                     view.addView(badge)

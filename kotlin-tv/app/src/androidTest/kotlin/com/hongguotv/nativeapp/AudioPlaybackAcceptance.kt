@@ -8,8 +8,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.SystemClock
 import android.view.ViewGroup
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import com.google.android.exoplayer2.Player
+import com.google.android.exoplayer2.ExoPlayer
 import com.hongguotv.core.Detail
 import com.hongguotv.core.PreparedSlot
 import com.hongguotv.core.RemoteVideo
@@ -128,7 +128,7 @@ internal object AudioPlaybackAcceptance {
             }
             onMain {
                 report(checkNotNull(diagnostics).audioInfo(p.audioFormat,
-                    p.currentTracks.isTypeSelected(androidx.media3.common.C.TRACK_TYPE_AUDIO), p.volume))
+                    p.currentTracks.isTypeSelected(com.google.android.exoplayer2.C.TRACK_TYPE_AUDIO), p.volume))
                 report("probe-finished positionMs=${p.currentPosition} ended=$ended video=${p.videoFormat?.codecs} audio=${p.audioFormat?.codecs}")
             }
             val output = JSONObject().put("sdk", android.os.Build.VERSION.SDK_INT).put("feed", isFeed)

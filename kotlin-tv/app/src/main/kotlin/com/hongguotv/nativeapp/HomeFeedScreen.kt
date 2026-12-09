@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.widget.*
+import androidx.core.view.ViewCompat
 import com.hongguotv.core.*
 import java.io.Closeable
 import java.util.concurrent.Executors
@@ -88,7 +89,7 @@ internal class HomeFeedScreen(
     private var trialPreparationUntil = 0L
     private var trialRecovery: Runnable? = null
     private val exhaustedCursors = mutableSetOf<RecommendationCursor>()
-    private var lastPlaybackError: androidx.media3.common.PlaybackException? = null
+    private var lastPlaybackError: com.google.android.exoplayer2.PlaybackException? = null
     private var healTarget: String? = null
     private var healAttempts = 0
     private val stage = object : FrameLayout(activity), HandlesHorizontalKeys {}
@@ -220,8 +221,8 @@ internal class HomeFeedScreen(
         addView(types, lp(-1, dp(48)))
         val carousel = FrameLayout(activity).apply { clipChildren = false; clipToPadding = false }
         hero.background = TvVisual.panel(activity)
-        hero.clipToOutline = true
-        hero.elevation = 0f
+        if (android.os.Build.VERSION.SDK_INT >= 21) hero.clipToOutline = true
+        ViewCompat.setElevation(hero, 0f)
         hero.setPadding(dp(2), dp(2), dp(2), dp(2))
         val body = LinearLayout(activity).apply { orientation = VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)) }
         hero.addView(body, FrameLayout.LayoutParams(-1, -1))
@@ -234,7 +235,7 @@ internal class HomeFeedScreen(
         stage.isClickable = true
         stage.contentDescription = "左右换剧，确定暂停或继续，下键进入操作"
         stage.background = TvStyle.shape(activity, Color.BLACK, radius = 7)
-        stage.clipToOutline = true
+        if (android.os.Build.VERSION.SDK_INT >= 21) stage.clipToOutline = true
         stage.addView(playback.view, FrameLayout.LayoutParams(-1, -1))
         stage.addView(poster, FrameLayout.LayoutParams(-1, -1))
         info.addView(tag)
@@ -680,7 +681,7 @@ internal class HomeFeedScreen(
     // 播放自愈：解码类失败写入设备能力经验表并自动换低档重载（每剧至多 3 轮，且仅在学到
     // 新失败键时继续，同一键反复重载没有意义）。重载复用 loadCurrent（缓存/预取优先），与
     // 手动重试成本相同。bytevc2 锁定集学完 1080P 键后，重载即落入确定性报错，不无限循环。
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    
     private fun selfHealTrial(): Boolean {
         val series = state.current ?: return false
         val current = clip ?: return false

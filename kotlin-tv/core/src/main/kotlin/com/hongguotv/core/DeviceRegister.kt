@@ -5,9 +5,9 @@ package com.hongguotv.core
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.zip.GZIPOutputStream
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 
 /**
  * 设备注册（`POST /service/2/device_register/`）。
@@ -213,7 +213,7 @@ object DeviceRegister {
         return Request.Builder().url(url())
             .apply { headers(body, device, now).forEach { (name, value) -> header(name, value) } }
             // OkHttp uses the request body's type for the final wire header.
-            .post(body.toRequestBody(CONTENT_TYPE.toMediaType()))
+            .post(RequestBody.create(MediaType.parse(CONTENT_TYPE)!!, body))
             .build()
     }
 

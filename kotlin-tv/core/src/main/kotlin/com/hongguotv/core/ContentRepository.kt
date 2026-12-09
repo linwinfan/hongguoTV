@@ -13,11 +13,10 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,7 +28,7 @@ class MemoryCookies : CookieJar {
     private fun List<Cookie>.replacedBy(cookies: List<Cookie>) =
         filter { kept ->
                 cookies.none {
-                    it.name == kept.name && it.domain == kept.domain && it.path == kept.path
+                    it.name() == kept.name() && it.domain() == kept.domain() && it.path() == kept.path()
                 }
             }
             .toMutableList()
@@ -37,12 +36,12 @@ class MemoryCookies : CookieJar {
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         if (cookies.isEmpty()) return
-        store.compute(url.host) { _, kept -> kept.orEmpty().replacedBy(cookies) }
+        store.compute(url.host()) { _, kept -> kept.orEmpty().replacedBy(cookies) }
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         val now = System.currentTimeMillis()
-        return store[url.host].orEmpty().filter { it.expiresAt > now }
+        return store[url.host()].orEmpty().filter { it.expiresAt() > now }
     }
 }
 
@@ -185,12 +184,13 @@ class ContentRepository
 @JvmOverloads
 constructor(
     val http: OkHttpClient =
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .callTimeout(45, TimeUnit.SECONDS)
-            .cookieJar(MemoryCookies())
-            .build(),
+        HttpHook.apply(
+            OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .callTimeout(45, TimeUnit.SECONDS)
+                .cookieJar(MemoryCookies()),
+        ).build(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val playbackSession: PlaybackDeviceSession = PlaybackDeviceSession(),
     private val sleep: (Long) -> Unit = Thread::sleep,
@@ -269,15 +269,15 @@ constructor(
                 .url(url)
                 .header("User-Agent", VendorConstants.VIDEO_UA)
                 .header("Accept-Language", "zh-CN,zh;q=0.9")
-        if (signed == null && request.build().url.host == "hongguoduanju.com") {
+        if (signed == null && request.build().url().host() == "hongguoduanju.com") {
             request.header("Referer", "$site/")
             // Search rejects the abbreviated browser UA; retain the complete client UA there.
-            if (request.build().url.encodedPath != "/api/search/result")
+            if (request.build().url().encodedPath() != "/api/search/result")
                 request.header("User-Agent", "Mozilla/5.0")
         }
         signed?.headers?.forEach { (k, v) -> request.header(k, v) }
         signed?.body?.let {
-            request.post(it.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            request.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"), it))
         }
         return request
     }
@@ -319,7 +319,7 @@ constructor(
             .url("https://${PlaybackRoutePreference.host() ?: PlayRetryPlan.host(0)}/novel/player/video_model/v1/?$query")
             .header("User-Agent", VendorConstants.VIDEO_UA.replace("/71332", "/73532"))
             .header("Accept", "application/json").header("Sdk-Version", "2").header("X-XS-From-Web", "0")
-            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"), payload))
         PlayerSignature().headers(query, payload, identity.values.getValue("device_id"), now)
             .forEach { (key, value) -> request.header(key, value) }
         // The caller may have a catalogue cookie jar; this protocol must remain anonymous.
@@ -352,7 +352,7 @@ constructor(
                     original
                         .newBuilder()
                         .url(
-                            original.url
+                            original.url()
                                 .newBuilder()
                                 .setQueryParameter("_rticket", clock().toString())
                                 .build()
@@ -362,10 +362,10 @@ constructor(
             }
         return RequestScope.execute(client.newCall(next)) { response ->
             if (!response.isSuccessful) {
-                observed?.invoke(response.code, null, response.protocol)
-                throw ContentHttpException(response.code)
+                observed?.invoke(response.code(), null, response.protocol())
+                throw ContentHttpException(response.code())
             }
-            val body = response.body ?: throw IOException("内容响应为空")
+            val body = response.body() ?: throw IOException("内容响应为空")
             if (body.contentLength() > 16 * 1024 * 1024) throw IOException("内容响应过大")
             val input = body.byteStream()
             val out = java.io.ByteArrayOutputStream()
@@ -377,7 +377,7 @@ constructor(
             }
             val bytes = out.toByteArray()
             if (bytes.size > 16 * 1024 * 1024) throw IOException("内容响应过大")
-            observed?.invoke(response.code, bytes.size, response.protocol)
+            observed?.invoke(response.code(), bytes.size, response.protocol())
             val content = String(bytes, Charsets.UTF_8)
             if (rejectEmptyPlayback && content.isBlank()) {
                 if (!response.header("Retry-After").isNullOrBlank()) throw PlaybackServiceBackoffException()
@@ -394,7 +394,7 @@ constructor(
         stage: PlaybackRequestTrace.Stage,
     ): String {
         var recorded = false
-        val host = request.build().url.host
+        val host = request.build().url().host()
         return try {
             fetchOnce(request, client, refreshTicket = false, rejectEmptyPlayback = true) { code, bytes, protocol ->
                 recorded = true
@@ -1161,7 +1161,7 @@ constructor(
         val remaining = TimeUnit.NANOSECONDS.toMillis(RequestScope.deadlineAtMost(Long.MAX_VALUE) - System.nanoTime())
         if (remaining < 600) return transport
         val budget = remaining - minOf(2500L, remaining / 2)
-        val configured = transport.callTimeoutMillis.toLong()
+        val configured = transport.callTimeoutMillis().toLong()
         return if (configured in 1..budget) transport
             else transport.newBuilder().callTimeout(budget, TimeUnit.MILLISECONDS).build()
     }
@@ -1427,7 +1427,7 @@ constructor(
                             // 单集接口明确不支持该参数时可回退；拒绝/限流已在上方停止。批量格式错误不盲试。
                             if (!route.single && !PlayRetryPlan.temporary(error)) throw error
                         } finally {
-                            if (attempt > 0) client.connectionPool.evictAll()
+                            if (attempt > 0) client.connectionPool().evictAll()
                         }
                     }
                     if (current == null) {
@@ -1532,7 +1532,7 @@ constructor(
             }) {
             // 官方播放器有 force_codec 和 codec_type=0 的兼容路径。仅全档 bytevc2 时
             // 额外读取一次；参数名不保证返回 h264，必须继续按实际模型与视频轨道选档。
-            val compatible = fallback.toHttpUrl().newBuilder()
+            val compatible = HttpUrl.parse(fallback)!!.newBuilder()
                 .setQueryParameter("codec_type", "0")
                 .setQueryParameter("force_codec", "h264")
                 .build().toString()
@@ -1634,12 +1634,12 @@ constructor(
     private fun playbackText(url: String, signed: Signer.Request? = null): String {
         val request=Request.Builder().url(url).header("User-Agent",VendorConstants.VIDEO_UA).header("Accept-Language","zh-CN,zh;q=0.9")
         signed?.headers?.forEach { (key,value) -> request.header(key,value) }
-        signed?.body?.let { request.post(it.toRequestBody("application/json; charset=utf-8".toMediaType())) }
+        signed?.body?.let { request.post(RequestBody.create(MediaType.parse("application/json; charset=utf-8"), it)) }
         return RequestScope.execute(http.newCall(request.build())) { response ->
-            if(response.code in 400..499 && response.code !in setOf(408,429))
-                throw PlaybackSourceException(PlaybackSourceException.Reason.HTTP_REJECTED,response.code)
-            if(!response.isSuccessful) throw IOException("播放请求失败（HTTP ${response.code}）")
-            val body=response.body ?: throw PlaybackSourceException(PlaybackSourceException.Reason.INVALID_RESPONSE)
+            if(response.code() in 400..499 && response.code() !in setOf(408,429))
+                throw PlaybackSourceException(PlaybackSourceException.Reason.HTTP_REJECTED,response.code())
+            if(!response.isSuccessful) throw IOException("播放请求失败（HTTP ${response.code()}）")
+            val body=response.body() ?: throw PlaybackSourceException(PlaybackSourceException.Reason.INVALID_RESPONSE)
             val limit=16*1024*1024
             if(body.contentLength()>limit) throw PlaybackSourceException(PlaybackSourceException.Reason.INVALID_RESPONSE)
             val out=java.io.ByteArrayOutputStream(); val buffer=ByteArray(8192); val input=body.byteStream()
@@ -1712,21 +1712,21 @@ constructor(
         trace: PlaybackRequestTrace? = null, stage: PlaybackRequestTrace.Stage = PlaybackRequestTrace.Stage.GET): String {
         val request = Request.Builder().url(url).header("Accept-Language", "zh-CN,zh;q=0.9")
         headers.forEach { (k, v) -> request.header(k, v) }
-        body?.let { request.post(it.toRequestBody("application/json; charset=UTF-8".toMediaType())) }
+        body?.let { request.post(RequestBody.create(MediaType.parse("application/json; charset=UTF-8"), it)) }
         var observed = false
         return try { RequestScope.execute(http.newCall(request.build())) { response ->
             if (!response.isSuccessful) {
-                trace?.response(stage, request.build().url.host, response.code, null, response.protocol)
+                trace?.response(stage, request.build().url().host(), response.code(), null, response.protocol())
                 observed = true
             }
-            if (response.code == 401 || response.code == 403) throw DeviceRejectedException("播放请求被拒绝（HTTP ${response.code}）")
-            if (!response.isSuccessful) throw IOException("内容请求失败（HTTP ${response.code}）")
-            val bodyStream = response.body ?: throw IOException("内容响应为空")
+            if (response.code() == 401 || response.code() == 403) throw DeviceRejectedException("播放请求被拒绝（HTTP ${response.code()}）")
+            if (!response.isSuccessful) throw IOException("内容请求失败（HTTP ${response.code()}）")
+            val bodyStream = response.body() ?: throw IOException("内容响应为空")
             if (bodyStream.contentLength() > 16 * 1024 * 1024) throw IOException("内容响应过大")
             val input = bodyStream.byteStream(); val out = java.io.ByteArrayOutputStream(); val buffer = ByteArray(8192)
             while (out.size() <= 16 * 1024 * 1024) { val n = input.read(buffer); if (n < 0) break; out.write(buffer, 0, n) }
             if (out.size() > 16 * 1024 * 1024) throw IOException("内容响应过大")
-            trace?.response(stage, request.build().url.host, response.code, out.size(), response.protocol)
+            trace?.response(stage, request.build().url().host(), response.code(), out.size(), response.protocol())
             observed = true
             val content = String(out.toByteArray(), Charsets.UTF_8)
             // An explicit upstream backoff is not evidence of a stale identity.
@@ -1734,7 +1734,7 @@ constructor(
                 throw PlaybackServiceBackoffException()
             content
         } } catch (error: IOException) {
-            if (!observed) trace?.failed(stage, request.build().url.host, error)
+            if (!observed) trace?.failed(stage, request.build().url().host(), error)
             throw error
         }
     }

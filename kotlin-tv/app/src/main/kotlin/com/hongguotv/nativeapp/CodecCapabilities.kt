@@ -13,7 +13,7 @@ import com.hongguotv.core.VideoTracks
  * width/height checked independently, so portrait sizes like 1080x1920 are rejected while landscape
  * 1920x1080 plays fine. Runtime failures only override the probe for their episode and decoder mode.
  */
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 object CodecCapabilities {
     private val lessons = DecoderLessons()
     private var prefs: SharedPreferences? = null
@@ -59,12 +59,18 @@ object CodecCapabilities {
         }
         val verdict =
             runCatching {
-                    // Match the renderer's aligned/portrait-size check (including Media3's
-                    // device workarounds), rather than rejecting portrait video prematurely.
-                    androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT
-                        .getDecoderInfos(type, false, false).any { info ->
-                            info.isVideoSizeAndRateSupportedV21(width, height, -1.0)
-                        }
+                    if (android.os.Build.VERSION.SDK_INT >= 21) {
+                        // Match the renderer's aligned/portrait-size check (including Media3's
+                        // device workarounds), rather than rejecting portrait video prematurely.
+                        com.google.android.exoplayer2.mediacodec.MediaCodecSelector.DEFAULT
+                            .getDecoderInfos(type, false, false).any { info ->
+                                info.isVideoSizeAndRateSupportedV21(width, height, -1.0)
+                            }
+                    } else {
+                        // 4.4: isVideoSizeAndRateSupportedV21 依赖 API 21 的 VideoCapabilities，
+                        // 无法查询时不限制尺寸（与旧 ROM 探测失败时 getOrDefault(true) 行为一致）
+                        true
+                    }
                 }
                 .getOrDefault(true) // A broken ROM probe must not block playback.
         synchronized(verdicts) { verdicts[key] = verdict }
@@ -101,6 +107,12 @@ object CodecCapabilities {
     fun logDeviceCapabilities() {
         if (logged) return
         logged = true
+        if (android.os.Build.VERSION.SDK_INT < 21) {
+            // 4.4: MediaCodecList 枚举（getCodecInfos）、CodecCapabilities#getVideoCapabilities、
+            // VideoCapabilities#getSupportedWidths/Heights 与 android.util.Range 均为 API 21 类型，
+            // 低于 21 无法探测，跳过能力日志（与旧 ROM 探测异常时静默返回的行为一致）
+            return
+        }
         val lines =
             runCatching {
                     MediaCodecList(MediaCodecList.REGULAR_CODECS)

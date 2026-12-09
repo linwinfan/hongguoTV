@@ -6,7 +6,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -67,7 +67,7 @@ class PhoneLoginTest {
         var calls = 0
         val login = PhoneLogin(client { request ->
             calls++
-            if (request.url.encodedPath.contains("/send_code/"))
+            if (request.url().encodedPath().contains("/send_code/"))
                 200 to """{"message":"success","data":{"mobile_ticket":"tk"}}"""
             else 200 to """{"message":"error","data":{"error_code":7}}"""
         })
@@ -100,13 +100,13 @@ class PhoneLoginTest {
                     .code(code)
                     .message("fixture")
                     .apply { cookies.forEach { (k, v) -> addHeader("Set-Cookie", "$k=$v; Path=/") } }
-                    .body(body.toResponseBody())
+                    .body(ResponseBody.create(null, body))
                     .build()
             }
             .build()
 
     private fun deviceRegister(request: Request) =
-        request.url.encodedPath == "/service/2/device_register/"
+        request.url().encodedPath() == "/service/2/device_register/"
 
     private val registered = 200 to """{"device_id":"333","install_id":"444"}"""
 
@@ -151,7 +151,7 @@ class PhoneLoginTest {
                 respond = { request ->
                     when {
                         deviceRegister(request) -> registered
-                        request.url.encodedPath.contains("/send_code/") ->
+                        request.url().encodedPath().contains("/send_code/") ->
                             200 to """{"message":"success","data":{"mobile":"138******00","mobile_ticket":"tk"}}"""
                         else -> {
                             calls.incrementAndGet()
@@ -179,10 +179,10 @@ class PhoneLoginTest {
             client { request ->
                 when {
                     deviceRegister(request) -> registered
-                    request.url.encodedPath.contains("/send_code/") ->
+                    request.url().encodedPath().contains("/send_code/") ->
                         200 to """{"message":"success","data":{"mobile":"138******00","mobile_ticket":"tk"}}"""
                     else -> {
-                        endpoints += request.url.encodedPath
+                        endpoints += request.url().encodedPath()
                         200 to """{"message":"error","data":{"error_code":1,"description":"会话过期，请重新登录"}}"""
                     }
                 }
@@ -213,7 +213,7 @@ class PhoneLoginTest {
             client { request ->
                 when {
                     deviceRegister(request) -> registered
-                    request.url.encodedPath.contains("/send_code/") ->
+                    request.url().encodedPath().contains("/send_code/") ->
                         200 to """{"message":"success","data":{"mobile":"138******00","mobile_ticket":"tk"}}"""
                     else ->
                         200 to """{"message":"error","data":{"error_code":1203,"description":"错误次数过多或验证码过期，请稍后重试"}}"""
@@ -246,10 +246,10 @@ class PhoneLoginTest {
                 respond = { request ->
                     when {
                         deviceRegister(request) -> registered
-                        request.url.encodedPath.contains("/send_code/") ->
+                        request.url().encodedPath().contains("/send_code/") ->
                             200 to """{"message":"success","data":{"mobile":"138******00","mobile_ticket":"tk"}}"""
                         else -> {
-                            paths += request.url.encodedPath
+                            paths += request.url().encodedPath()
                             200 to """{"message":"success","data":{}}"""
                         }
                     }

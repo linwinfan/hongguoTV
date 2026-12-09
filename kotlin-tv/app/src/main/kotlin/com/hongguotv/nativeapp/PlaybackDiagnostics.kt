@@ -6,20 +6,20 @@ import android.media.AudioManager
 import android.media.MediaFormat
 import android.os.Build
 import android.util.Log
-import androidx.media3.common.C
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
-import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.analytics.AnalyticsListener
-import androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime
-import androidx.media3.exoplayer.video.VideoFrameMetadataListener
+import com.google.android.exoplayer2.C
+import com.google.android.exoplayer2.Format
+import com.google.android.exoplayer2.util.MimeTypes
+import com.google.android.exoplayer2.analytics.AnalyticsListener
+import com.google.android.exoplayer2.analytics.AnalyticsListener.EventTime
+import com.google.android.exoplayer2.video.VideoFrameMetadataListener
 
 internal fun systemMediaVolumeInfo(context: Context): String = try {
     val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     if (manager == null) "系统媒体音量 无法读取" else buildString {
         append("系统媒体音量 ${manager.getStreamVolume(AudioManager.STREAM_MUSIC)}/${manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}")
         if (Build.VERSION.SDK_INT >= 23 && manager.isStreamMute(AudioManager.STREAM_MUSIC)) append(" · 已静音")
-        if (manager.isVolumeFixed) append(" · 系统固定音量")
+        // 4.4: AudioManager.isVolumeFixed 为 API 21，<21 无法读取固定音量状态，跳过该项展示（视觉降级）
+        if (Build.VERSION.SDK_INT >= 21 && manager.isVolumeFixed) append(" · 系统固定音量")
     }
 } catch (_: RuntimeException) { "系统媒体音量 无法读取" }
 
@@ -32,7 +32,6 @@ internal data class ActiveVideoDecoder(val name: String, val hardwareAccelerated
         }
 }
 
-@androidx.media3.common.util.UnstableApi
 internal fun playbackVideoInfo(quality: String, format: Format?, decoder: ActiveVideoDecoder?): String = buildString {
     if (quality.isNotBlank()) appendLine("播放档位 $quality")
     if (format != null) {
@@ -49,7 +48,6 @@ internal fun playbackVideoInfo(quality: String, format: Format?, decoder: Active
 }
 
 /** Event timestamps and media positions allow correlation with the periodic decoder counters. */
-@androidx.media3.common.util.UnstableApi
 internal class PlaybackDiagnostics(private val screen: String) : AnalyticsListener, VideoFrameMetadataListener {
     // The playback thread writes this sequence and the Activity samples it on the main thread.
     @Volatile var videoFrameSequence = 0L
@@ -69,9 +67,8 @@ internal class PlaybackDiagnostics(private val screen: String) : AnalyticsListen
 
     @Volatile var lastAudioDecoder: String? = null
         private set
-    @Volatile var audioTrackConfig: AudioSink.AudioTrackConfig? = null
-        private set
-    private var activeAudioTracks = 0
+    // TODO(minSdk19): ExoPlayer 2.18 无此 API（AudioSink.AudioTrackConfig 及 AnalyticsListener 的
+    //  onAudioTrackInitialized/onAudioTrackReleased 回调均不存在），原型阶段降级：不再跟踪 AudioTrack 配置。
     @Volatile var lastVideoDecoder: ActiveVideoDecoder? = null
         private set
     @Volatile var lastVideoFormat: Format? = null
@@ -92,18 +89,8 @@ internal class PlaybackDiagnostics(private val screen: String) : AnalyticsListen
     override fun onAudioUnderrun(eventTime: EventTime, bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) =
         record(eventTime, "audioUnderrun bufferBytes=$bufferSize audioBufferMs=$bufferSizeMs sinceFeedMs=$elapsedSinceLastFeedMs")
 
-    override fun onAudioTrackInitialized(eventTime: EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
-        activeAudioTracks++
-        this.audioTrackConfig = audioTrackConfig
-        record(eventTime, "audioTrackBytes=${audioTrackConfig.bufferSize} rate=${audioTrackConfig.sampleRate} encoding=${audioTrackConfig.encoding}")
-    }
-
-    override fun onAudioTrackReleased(eventTime: EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
-        // AudioTrack release is asynchronous and can arrive after the replacement is initialized.
-        activeAudioTracks = (activeAudioTracks - 1).coerceAtLeast(0)
-        if (activeAudioTracks == 0) this.audioTrackConfig = null
-        record(eventTime, "audioTrackReleased=true")
-    }
+    // TODO(minSdk19): ExoPlayer 2.18 无此 API，原型阶段降级——onAudioTrackInitialized/onAudioTrackReleased
+    //  这两个 AnalyticsListener 回调在 2.18.7 不存在，相关 AudioTrack 计数与配置记录逻辑删除。
 
     override fun onPlaybackStateChanged(eventTime: EventTime, state: Int) =
         record(eventTime, "state=$state")
@@ -117,9 +104,8 @@ internal class PlaybackDiagnostics(private val screen: String) : AnalyticsListen
         appendLine(if (selected) "音轨 已选择" else "音轨 未选择")
         format?.let { appendLine("音频格式 ${it.sampleMimeType} · ${it.sampleRate} Hz · ${it.channelCount} 声道") }
         appendLine("最近音频解码器 ${lastAudioDecoder ?: "尚未初始化"}")
-        val output = audioTrackConfig
-        append(if (output == null) "音频输出 未创建" else
-            "音频输出 ${output.sampleRate} Hz · encoding=${output.encoding} · buffer=${output.bufferSize}")
+        // TODO(minSdk19): ExoPlayer 2.18 无 AudioTrackConfig，音频输出（AudioTrack）配置不可得，原型阶段降级为固定文案。
+        append("音频输出 未提供")
         volume?.let { append("\n播放器音量 ${(it * 100).toInt()}%") }
     }
 
@@ -129,7 +115,7 @@ internal class PlaybackDiagnostics(private val screen: String) : AnalyticsListen
     override fun onVideoDecoderReleased(eventTime: EventTime, decoderName: String) =
         record(eventTime, "videoDecoderReleased=$decoderName")
 
-    override fun onVideoInputFormatChanged(eventTime: EventTime, format: Format, decoderReuseEvaluation: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
+    override fun onVideoInputFormatChanged(eventTime: EventTime, format: Format, decoderReuseEvaluation: com.google.android.exoplayer2.decoder.DecoderReuseEvaluation?) {
         lastVideoFormat = format
         record(eventTime, "videoFormat=${format.sampleMimeType}/${format.codecs} size=${format.width}x${format.height} " +
             "fps=${format.frameRate} reuse=${decoderReuseEvaluation?.result} discard=${decoderReuseEvaluation?.discardReasons}")

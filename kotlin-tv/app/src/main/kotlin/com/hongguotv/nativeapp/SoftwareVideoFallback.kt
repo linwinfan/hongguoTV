@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hongguotv.nativeapp
 
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.analytics.AnalyticsListener
-import androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime
+import com.google.android.exoplayer2.util.MimeTypes
+import com.google.android.exoplayer2.Player
+import com.google.android.exoplayer2.ExoPlayer
+import com.google.android.exoplayer2.analytics.AnalyticsListener
+import com.google.android.exoplayer2.analytics.AnalyticsListener.EventTime
 
 /** Reduce quality after sustained HEVC software overload, including faster playback and the feed. */
-@UnstableApi
+
 internal class SoftwareVideoFallback(
     private val player: ExoPlayer,
     private val diagnostics: PlaybackDiagnostics,
@@ -25,7 +24,7 @@ internal class SoftwareVideoFallback(
         if (!isPlaying) drops.reset()
     }
 
-    override fun onPlaybackParametersChanged(eventTime: EventTime, parameters: androidx.media3.common.PlaybackParameters) =
+    override fun onPlaybackParametersChanged(eventTime: EventTime, parameters: com.google.android.exoplayer2.PlaybackParameters) =
         drops.reset()
 
     override fun onPositionDiscontinuity(eventTime: EventTime, oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) =

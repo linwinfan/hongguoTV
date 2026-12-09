@@ -8,7 +8,6 @@ import com.hongguotv.core.*
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -299,8 +298,10 @@ class AccountLibraryTest {
                                 .code(200)
                                 .message("OK")
                                 .body(
-                                    """{"code":0,"data":{"video_shelf_info":[{"series_title":"延迟结果","video_data":{"series_id":"2"}}]}}"""
-                                        .toResponseBody()
+                                    okhttp3.ResponseBody.create(
+                                        null,
+                                        """{"code":0,"data":{"video_shelf_info":[{"series_title":"延迟结果","video_data":{"series_id":"2"}}]}}""",
+                                    )
                                 )
                                 .build()
                         }

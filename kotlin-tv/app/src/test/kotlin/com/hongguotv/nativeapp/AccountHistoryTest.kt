@@ -2,7 +2,7 @@ package com.hongguotv.nativeapp
 
 import android.app.Activity
 import com.hongguotv.core.*
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -142,7 +142,7 @@ class AccountHistoryTest {
             drain()
             val http = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
                 okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(200).message("OK").body("".toResponseBody()).build()
+                    .code(200).message("OK").body(ResponseBody.create(null, "")).build()
             }.build()
             field(account, "client", CloudAccountClient(http))
             field(account, "credentials", AccountCredentials("test-only"))

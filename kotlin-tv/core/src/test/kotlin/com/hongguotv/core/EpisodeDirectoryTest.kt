@@ -5,7 +5,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -35,7 +35,7 @@ class EpisodeDirectoryTest {
             val request = chain.request()
             requests += request
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(reply(request).toResponseBody()).build()
+                .body(ResponseBody.create(null, reply(request))).build()
         }.build()
         return ContentRepository(http, playbackSession = PlaybackDeviceSession {
             error("Browsing the episode directory must not register a playback device")
@@ -47,13 +47,13 @@ class EpisodeDirectoryTest {
         val detail = repository(requests) { web(ids) }.detail(seriesId)
         assertEquals(ids, detail.episodes)
         assertEquals(1, requests.size)
-        assertEquals("/detail", requests.single().url.encodedPath)
+        assertEquals("/detail", requests.single().url().encodedPath())
     }
 
     @Test fun obfuscatedWebPreviewsUseSignedAppDirectoryAndPreserveMetadata() {
         val requests = mutableListOf<Request>()
         val detail = repository(requests) {
-            if (it.url.encodedPath == "/detail") web() else directory()
+            if (it.url().encodedPath() == "/detail") web() else directory()
         }.detail(seriesId)
         assertEquals(ids, detail.episodes)
         assertEquals("目录测试", detail.series.title)
@@ -62,18 +62,18 @@ class EpisodeDirectoryTest {
         assertEquals("全 5 集", detail.series.badge)
         val request = requests.last()
         assertEquals(2, requests.size)
-        assertEquals("GET", request.method)
-        assertEquals("/reading/bookapi/directory/all_items/v/", request.url.encodedPath)
-        assertEquals(seriesId, request.url.queryParameter("book_id"))
-        assertEquals("true", request.url.queryParameter("need_version"))
+        assertEquals("GET", request.method())
+        assertEquals("/reading/bookapi/directory/all_items/v/", request.url().encodedPath())
+        assertEquals(seriesId, request.url().queryParameter("book_id"))
+        assertEquals("true", request.url().queryParameter("need_version"))
         assertNotNull(request.header("x-medusa"))
-        assertNull(request.body)
+        assertNull(request.body())
     }
 
     @Test fun numericButTruncatedWebDirectoryIsAlsoReplaced() {
         val requests = mutableListOf<Request>()
         val detail = repository(requests) {
-            if (it.url.encodedPath == "/detail") web(ids.take(3)) else directory()
+            if (it.url().encodedPath() == "/detail") web(ids.take(3)) else directory()
         }.detail(seriesId)
         assertEquals(ids, detail.episodes)
         assertEquals(2, requests.size)
@@ -83,7 +83,7 @@ class EpisodeDirectoryTest {
         for (values in listOf(null, emptyList(), listOf("104", "104", "101", "105", "103"))) {
             val requests = mutableListOf<Request>()
             val detail = repository(requests) {
-                if (it.url.encodedPath == "/detail") web(values) else directory()
+                if (it.url().encodedPath() == "/detail") web(values) else directory()
             }.detail(seriesId)
             assertEquals(ids, detail.episodes)
             assertEquals(2, requests.size)
@@ -123,20 +123,20 @@ class EpisodeDirectoryTest {
         val requests = mutableListOf<Request>()
         val detail = repository(requests) {
             when {
-                it.url.encodedPath == "/detail" -> web()
-                it.url.host == "api5-normal-sinfonlinea.fqnovel.com" -> ""
+                it.url().encodedPath() == "/detail" -> web()
+                it.url().host() == "api5-normal-sinfonlinea.fqnovel.com" -> ""
                 else -> directory()
             }
         }.detail(seriesId)
         assertEquals(ids, detail.episodes)
         assertEquals(listOf("api5-normal-sinfonlinea.fqnovel.com", "api5-normal-sinfonlineb.fqnovel.com"),
-            requests.drop(1).map { it.url.host })
+            requests.drop(1).map { it.url().host() })
     }
 
     @Test fun refusesToPresentOnlyThreeEpisodesWhenBothDirectoryHostsFail() {
         val requests = mutableListOf<Request>()
         val repo = repository(requests) {
-            if (it.url.encodedPath == "/detail") web(ids.take(3)) else directory(ids.take(3))
+            if (it.url().encodedPath() == "/detail") web(ids.take(3)) else directory(ids.take(3))
         }
         try {
             repo.detail(seriesId)
@@ -151,7 +151,7 @@ class EpisodeDirectoryTest {
         val scope = RequestScope()
         val requests = mutableListOf<Request>()
         val repo = repository(requests) {
-            if (it.url.encodedPath == "/detail") web() else {
+            if (it.url().encodedPath() == "/detail") web() else {
                 scope.cancel()
                 ""
             }
@@ -168,7 +168,7 @@ class EpisodeDirectoryTest {
     @Test fun warmedDetailHandsOffTheCompleteDirectory() {
         val requests = mutableListOf<Request>()
         val repo = repository(requests) {
-            if (it.url.encodedPath == "/detail") web() else directory()
+            if (it.url().encodedPath() == "/detail") web() else directory()
         }
         repo.warmDetail(seriesId)
         assertEquals(ids, repo.detail(seriesId).episodes)

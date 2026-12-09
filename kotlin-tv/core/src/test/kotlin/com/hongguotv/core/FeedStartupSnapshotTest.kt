@@ -2,7 +2,6 @@
 package com.hongguotv.core
 
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -50,7 +49,7 @@ class FeedStartupSnapshotTest {
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
-                        .body(json.toResponseBody())
+                        .body(ResponseBody.create(null as MediaType?, json))
                         .build()
                 }
                 .build()
@@ -61,9 +60,9 @@ class FeedStartupSnapshotTest {
         assertSame(starter, feed.page(1))
         assertTrue(requests.isEmpty())
         assertEquals("102", feed.page(2).items.single().id)
-        assertEquals(listOf("0", "1"), requests.map { it.url.queryParameter("offset") })
-        assertNull(requests[0].url.queryParameter("session_id"))
-        assertEquals("new-test-session", requests[1].url.queryParameter("session_id"))
+        assertEquals(listOf("0", "1"), requests.map { it.url().queryParameter("offset") })
+        assertNull(requests[0].url().queryParameter("session_id"))
+        assertEquals("new-test-session", requests[1].url().queryParameter("session_id"))
         assertFalse(cursor.restoreStarter(starter))
         assertFalse(cursor.nextBatch().restoreStarter(starter))
         assertSame(feed.page(2), feed.page(2))

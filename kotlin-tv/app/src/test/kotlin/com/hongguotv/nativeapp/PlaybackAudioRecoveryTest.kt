@@ -1,10 +1,11 @@
 package com.hongguotv.nativeapp
 
 import android.os.Looper
-import androidx.media3.common.*
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime
-import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
+import com.google.android.exoplayer2.*
+import com.google.android.exoplayer2.ExoPlayer
+import com.google.android.exoplayer2.analytics.AnalyticsListener.EventTime
+import com.google.android.exoplayer2.source.MediaSource.MediaPeriodId
+import com.google.android.exoplayer2.util.MimeTypes
 import java.lang.reflect.Proxy
 import org.junit.Assert.*
 import org.junit.Test
@@ -15,7 +16,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26])
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 class PlaybackAudioRecoveryTest {
     private val period = MediaPeriodId("current")
     private fun event(time: Long, source: MediaPeriodId = period) =

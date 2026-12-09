@@ -7,7 +7,6 @@ import com.hongguotv.core.*
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -96,7 +95,7 @@ class TvUsabilityTest {
             library.autoNext = true
             set(activity, "repository", ContentRepository(OkHttpClient.Builder().addInterceptor { chain ->
                 Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
-                    .body("""{"code":0,"data":[{"show_type":547,"video_data":[{"series_id":"222","title":"长剧第二季","content_type":1004,"episode_cnt":10,"season_index":2}]}]}""".toResponseBody()).build()
+                    .body(ResponseBody.create(null, """{"code":0,"data":[{"show_type":547,"video_data":[{"series_id":"222","title":"长剧第二季","content_type":1004,"episode_cnt":10,"season_index":2}]}]}""")).build()
             }.build()))
             val current = Detail(Series("111", "长剧第一季"), listOf("123"))
             set(activity, "detail", current)
@@ -182,7 +181,7 @@ class TvUsabilityTest {
                                 .protocol(Protocol.HTTP_1_1)
                                 .code(404)
                                 .message("fixture")
-                                .body("".toResponseBody())
+                                .body(ResponseBody.create(null, ""))
                                 .build()
                         }
                         .build()

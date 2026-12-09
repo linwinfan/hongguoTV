@@ -2,7 +2,6 @@ package com.hongguotv.core
 
 import java.io.IOException
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -14,25 +13,27 @@ class CloudFavoritesTest {
             OkHttpClient.Builder()
                 .addInterceptor { chain ->
                     val request = chain.request()
-                    assertEquals("GET", request.method)
+                    assertEquals("GET", request.method())
                     assertEquals(
                         "/reading/bookapi/bookshelf/video/info/v1/",
-                        request.url.encodedPath,
+                        request.url().encodedPath(),
                     )
                     assertEquals("test-only", request.header("Cookie"))
-                    assertEquals("123", request.url.queryParameter("device_id"))
+                    assertEquals("123", request.url().queryParameter("device_id"))
                     Response.Builder()
                         .request(request)
                         .protocol(Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
                         .body(
-                            """{"code":0,"data":{"video_shelf_info":[
+                            ResponseBody.create(
+                                null as MediaType?,
+                                """{"code":0,"data":{"video_shelf_info":[
               {"video_data":{"series_id":"1","episode_cnt":12},"series_title":"第一部","series_cover_url":"https://example.com/a.jpg","series_intro":"简介","collect_time":100},
               {"video_data":{"series_id":"2","title":"第二部","category":"系统"},"collect_time":200},
               {"video_data":{"series_id":"1"},"series_title":"较早的重复条目","collect_time":50}
-            ]}}"""
-                                .toResponseBody()
+            ]}}""",
+                            )
                         )
                         .build()
                 }

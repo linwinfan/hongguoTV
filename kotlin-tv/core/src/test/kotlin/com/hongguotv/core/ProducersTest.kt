@@ -2,7 +2,6 @@ package com.hongguotv.core
 
 import java.io.IOException
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -34,16 +33,16 @@ class ProducersTest {
 
     private fun repository(answer: (Request) -> String) = ContentRepository(OkHttpClient.Builder().addInterceptor { chain ->
         Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-            .body(answer(chain.request()).toResponseBody()).build()
+            .body(ResponseBody.create(null, answer(chain.request()))).build()
     }.build())
 
     @Test fun searchCandidatesAreVerifiedAndEmptyFilteredPageKeepsPagination() {
         val repo = repository { request ->
-            if (request.url.encodedPath == "/api/search/result") {
-                assertEquals("制作方甲", request.url.queryParameter("query"))
+            if (request.url().encodedPath() == "/api/search/result") {
+                assertEquals("制作方甲", request.url().queryParameter("query"))
                 """{"pageNum":1,"hasMore":true,"searchList":[{"video_data":{"series_id":"123","series_name":"同名制作方的其他剧","genre":"205"}}]}"""
             } else {
-                assertEquals("123", request.url.queryParameter("book_id"))
+                assertEquals("123", request.url().queryParameter("book_id"))
                 metadata(media = "999")
             }
         }

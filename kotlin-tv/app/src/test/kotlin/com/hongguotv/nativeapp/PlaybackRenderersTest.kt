@@ -1,10 +1,9 @@
 package com.hongguotv.nativeapp
 
-import androidx.media3.exoplayer.DefaultRenderersFactory
+import com.google.android.exoplayer2.DefaultRenderersFactory
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-@androidx.media3.common.util.UnstableApi
 class PlaybackRenderersTest {
     private data class Decoder(
         val name: String,

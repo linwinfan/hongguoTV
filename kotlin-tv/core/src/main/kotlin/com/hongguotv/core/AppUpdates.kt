@@ -105,6 +105,7 @@ class AppUpdateRepository internal constructor(
     private val route: () -> AppUpdateRoute = { AppUpdateRoute.AUTOMATIC },
 ) : AppUpdateSource {
     constructor(sdk: Int = 21, route: () -> AppUpdateRoute = { AppUpdateRoute.AUTOMATIC }) : this(
+        HttpHook.apply(
         OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
@@ -112,13 +113,13 @@ class AppUpdateRepository internal constructor(
             .followSslRedirects(false)
             .addNetworkInterceptor { chain ->
                 val request = chain.request()
-                val url = request.url
+                val url = request.url()
                 // Restrict redirects as well as initial requests to known HTTPS download hosts.
-                if (url.scheme != "https" || url.host !in UpdateDownloadSources.hosts)
+                if (url.scheme() != "https" || url.host() !in UpdateDownloadSources.hosts)
                     throw IOException("更新下载地址不受支持")
                 chain.proceed(request)
             }
-            .build(),
+        ).build(),
         sdk,
         route,
     )
@@ -155,7 +156,7 @@ class AppUpdateRepository internal constructor(
     }
 
     override fun latest(): AppUpdate = fromSources("${AppUpdate.RELEASES}/latest/download/update.json", 15) { response ->
-        val bytes = response.body?.byteStream()?.use { input ->
+        val bytes = response.body()?.byteStream()?.use { input ->
             val out = ByteArrayOutputStream(); val buffer = ByteArray(4096)
             while (true) { val n = input.read(buffer); if (n < 0) break; if (out.size() + n > 65536) throw IOException("更新信息过大"); out.write(buffer, 0, n) }
             out.toByteArray()
@@ -166,7 +167,7 @@ class AppUpdateRepository internal constructor(
     override fun download(update: AppUpdate, file: File, progress: (Int) -> Unit) {
         if (UpdateFiles.verify(file, update)) return
         fromSources(update.downloadUrl, 300) { response ->
-            val body = response.body ?: throw IOException("安装包为空")
+            val body = response.body() ?: throw IOException("安装包为空")
             if (body.contentLength() >= 0 && body.contentLength() != update.size) throw IOException("安装包长度异常")
             progress(0)
             body.byteStream().use { UpdateFiles.receive(it, file, update, progress) }
@@ -182,7 +183,7 @@ class AppUpdateRepository internal constructor(
     override fun close() {
         cancel()
         cancellation.shutdown()
-        http.connectionPool.evictAll()
-        http.dispatcher.executorService.shutdown()
+        http.connectionPool().evictAll()
+        http.dispatcher().executorService()?.shutdown()
     }
 }

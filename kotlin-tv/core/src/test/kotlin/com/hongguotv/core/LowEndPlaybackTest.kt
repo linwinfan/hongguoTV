@@ -5,7 +5,6 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import okhttp3.*
-import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Timeout
 import org.junit.Assert.*
 import org.junit.Test
@@ -25,7 +24,7 @@ class LowEndPlaybackTest {
                 .protocol(Protocol.HTTP_1_1)
                 .code(200)
                 .message("OK")
-                .body("data".toResponseBody())
+                .body(ResponseBody.create(null, "data"))
                 .build()
         }
 
@@ -50,7 +49,7 @@ class LowEndPlaybackTest {
         val call = FakeCall()
         scope.cancel()
         assertThrows(IOException::class.java) {
-            scope.run { RequestScope.execute(call) { it.body!!.string() } }
+            scope.run { RequestScope.execute(call) { it.body()!!.string() } }
         }
         assertFalse(call.started)
     }
@@ -87,10 +86,10 @@ class LowEndPlaybackTest {
         val current = RequestScope()
         val first = FakeCall()
         val next = FakeCall()
-        assertEquals("data", old.run { RequestScope.execute(first) { it.body!!.string() } })
+        assertEquals("data", old.run { RequestScope.execute(first) { it.body()!!.string() } })
         old.cancel()
         assertFalse(first.cancelled)
-        assertEquals("data", current.run { RequestScope.execute(next) { it.body!!.string() } })
+        assertEquals("data", current.run { RequestScope.execute(next) { it.body()!!.string() } })
         assertFalse(next.cancelled)
     }
 

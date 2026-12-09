@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.hongguotv.core
 
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import org.json.JSONObject
 
 /**
@@ -174,7 +174,12 @@ class PhoneLogin(private val http: OkHttpClient, private val retryGate: RetryGat
         // 判 `2046`，而不带 cookie 时同一请求回 `1202 验证码错误`。Set-Cookie 仍会解析并保留，
         // 只用于判断是否已经拿到 sessionid。
         if (payload != null)
-            request.post(payload.toRequestBody("application/x-www-form-urlencoded".toMediaType()))
+            request.post(
+                RequestBody.create(
+                    MediaType.parse("application/x-www-form-urlencoded")!!,
+                    payload,
+                )
+            )
         val reply =
             http.newCall(request.build()).execute().use { response ->
                 response.headers("Set-Cookie").forEach { line ->
@@ -186,7 +191,7 @@ class PhoneLogin(private val http: OkHttpClient, private val retryGate: RetryGat
                 val text = cloudResponse(response)
                 runCatching { JSONObject(text) }
                     .getOrElse {
-                        JSONObject().put("http", response.code).put("raw", text.take(300))
+                        JSONObject().put("http", response.code()).put("raw", text.take(300))
                     }
             }
         // Stop before fallback endpoints or UI retries; never rotate identity to evade a limit.

@@ -5,12 +5,11 @@ package com.hongguotv.nativeapp
 
 import android.content.Context
 import android.view.View
-import androidx.media3.common.*
-import androidx.media3.exoplayer.*
-import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
-import androidx.media3.exoplayer.source.preload.TargetPreloadStatusControl
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
+import com.google.android.exoplayer2.*
+import com.google.android.exoplayer2.audio.AudioAttributes
+import com.google.android.exoplayer2.ui.AspectRatioFrameLayout
+import com.google.android.exoplayer2.ui.PlayerView
+import com.google.android.exoplayer2.util.MimeTypes
 import com.hongguotv.core.*
 import java.io.Closeable
 import java.util.concurrent.TimeUnit
@@ -84,13 +83,14 @@ internal interface FeedBackend : Closeable {
 internal class PublicFeedBackend(
     private val quality: Int,
     private val http: OkHttpClient =
+        NetTls.configure(
         OkHttpClient.Builder()
             .connectionPool(feedPool)
             .cookieJar(com.hongguotv.core.MemoryCookies())
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .callTimeout(35, TimeUnit.SECONDS)
-            .build(),
+            ).build(),
     account: AccountCredentials? = null,
     private val startupCache: FeedStartupCache? = null,
     private val playbackSession: PlaybackDeviceSession = PlaybackDeviceSession.shared,
@@ -222,7 +222,7 @@ internal class PublicFeedBackend(
 
     override fun detail(series: Series) = timed("detail") { repository.detail(series.id) }
 
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    
     private fun open(id: String, speculative: Boolean = false): OpenedStream {
         val mode = decoderMode(id)
         val failureScope = "$id/${mode.name}"
@@ -355,9 +355,9 @@ internal class PublicFeedBackend(
         // Idle TLS socket closure may write close_notify. Never do it on Android's UI thread.
         Thread(
                 {
-                    http.dispatcher.cancelAll()
-                    if (http.connectionPool !== feedPool) http.connectionPool.evictAll()
-                    http.dispatcher.executorService.shutdown()
+                    http.dispatcher().cancelAll()
+                    if (http.connectionPool() !== feedPool) http.connectionPool().evictAll()
+                    http.dispatcher().executorService()?.shutdown()
                 },
                 "hongguotv-feed-cleanup",
             )
@@ -436,7 +436,7 @@ internal fun shouldSelfHealTrial(
         hasTrack &&
         attempts < TRIAL_SELF_HEAL_LIMIT
 
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 internal class Media3TrialPlayback(
     context: Context,
     private val speed: Float = 1f,
@@ -448,27 +448,15 @@ internal class Media3TrialPlayback(
     private var preloading = false
     private var activeEpisodeId: String? = null
     private val diagnostics = PlaybackDiagnostics("feed")
-    private val preloadBuilder =
-        DefaultPreloadManager.Builder(
+    // TODO(minSdk19): ExoPlayer 2.18 无 DefaultPreloadManager/TargetPreloadStatusControl，
+    // 原型阶段降级：预加载管理器删除，播放器按常规 ExoPlayer.Builder 构建（渲染器与缓冲配置保持原样）。
+    private val player =
+        ExoPlayer.Builder(
                 context,
-                TargetPreloadStatusControl<Int, DefaultPreloadManager.PreloadStatus> { index ->
-                    // Keep parsed tracks and existing samples during hand-off; NOT_PRELOADED clears
-                    // them.
-                    if (!preloading || index == currentIndex)
-                        DefaultPreloadManager.PreloadStatus.TRACKS_SELECTED
-                    else
-                        when (index - currentIndex) {
-                            1 -> DefaultPreloadManager.PreloadStatus.specifiedRangeLoaded(3000L)
-                            -1 -> DefaultPreloadManager.PreloadStatus.specifiedRangeLoaded(1000L)
-                            2,
-                            3 -> DefaultPreloadManager.PreloadStatus.TRACKS_SELECTED
-                            else -> null
-                        }
+                playbackRenderers(context, diagnostics) {
+                    decoderRecovery.mode(activeEpisodeId, videoDecoderMode())
                 },
             )
-            .setRenderersFactory(playbackRenderers(context, diagnostics) {
-                decoderRecovery.mode(activeEpisodeId, videoDecoderMode())
-            })
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     .setBufferDurationsMs(2500, 10000, 500, 1000)
@@ -478,11 +466,11 @@ internal class Media3TrialPlayback(
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
             )
-    private val preloadManager = preloadBuilder.build()
-    private val player = preloadBuilder.buildExoPlayer().also {
-        it.setForegroundMode(true)
-        it.addAnalyticsListener(diagnostics)
-    }
+            .build()
+            .also {
+                it.setForegroundMode(true)
+                it.addAnalyticsListener(diagnostics)
+            }
     private val items = linkedMapOf<String, MediaItem>()
     private val surface =
         PlayerView(context).apply {
@@ -502,8 +490,8 @@ internal class Media3TrialPlayback(
         val allowed = player.isPlaying && player.totalBufferedDuration >= 3000 &&
             decoderRecovery.mode(activeEpisodeId, videoDecoderMode()) == videoDecoderMode()
         if (allowed != preloading) {
+            // TODO(minSdk19): ExoPlayer 2.18 无预加载管理器，降级后仅维护 preloading 标志。
             preloading = allowed
-            preloadManager.invalidate()
         }
         return allowed
     }
@@ -511,7 +499,6 @@ internal class Media3TrialPlayback(
     override fun suspendPrefetch() {
         if (!preloading) return
         preloading = false
-        preloadManager.invalidate()
     }
 
     override val view: View
@@ -601,25 +588,20 @@ internal class Media3TrialPlayback(
     override fun setCurrentIndex(index: Int) {
         currentIndex = index
         preloading = false
-        preloadManager.setCurrentPlayingIndex(index)
-        preloadManager.invalidate()
     }
 
     private fun register(clip: TrialClip, index: Int): MediaItem =
-        items.getOrPut(key(clip)) {
-            val source = source(clip)
-            preloadManager.add(source, index)
-            source.mediaItem
-        }
+        items.getOrPut(key(clip)) { source(clip).mediaItem }
 
     private fun play(clip: TrialClip, position: Long, autoplay: Boolean) {
         activeEpisodeId = clip.episodeId
         surface.setKeepContentOnPlayerReset(true)
-        val item = register(clip, currentIndex)
+        register(clip, currentIndex)
         activeId = key(clip)
         startedAt = android.os.SystemClock.elapsedRealtime()
+        // TODO(minSdk19): ExoPlayer 2.18 无预加载缓存，直接以本剪辑的 MediaSource 起播。
         player.setMediaSource(
-            checkNotNull(preloadManager.getMediaSource(item)),
+            source(clip),
             position.coerceAtLeast(0),
         )
         player.prepare()
@@ -636,17 +618,16 @@ internal class Media3TrialPlayback(
 
     override fun queue(clip: TrialClip, index: Int) {
         register(clip, index)
-        preloadManager.invalidate()
     }
 
     override fun remove(seriesId: String) {
         val id = items.keys.firstOrNull { it.startsWith("$seriesId:") } ?: return
-        if (id != activeId) items.remove(id)?.let { preloadManager.remove(it) }
+        if (id != activeId) items.remove(id)
     }
 
     override fun removeClip(clip: TrialClip) {
         val id = key(clip)
-        if (id != activeId) items.remove(id)?.let { preloadManager.remove(it) }
+        if (id != activeId) items.remove(id)
     }
 
     override fun select(clip: TrialClip, position: Long, autoplay: Boolean): Boolean {
@@ -658,7 +639,6 @@ internal class Media3TrialPlayback(
     override fun pause() {
         player.pause()
         preloading = false
-        preloadManager.invalidate()
     }
 
     override fun resume() = player.play()
@@ -680,7 +660,6 @@ internal class Media3TrialPlayback(
         preloading = false
         player.stop()
         player.clearMediaItems()
-        preloadManager.reset()
         items.clear()
     }
 
@@ -688,7 +667,6 @@ internal class Media3TrialPlayback(
         status = null
         player.release()
         surface.player = null
-        preloadManager.release()
         items.clear()
     }
 }

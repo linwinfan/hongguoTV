@@ -29,8 +29,8 @@ android {
         multiDexEnabled = true
         buildConfigField("boolean", "LEGACY_AUDIO", legacyAudio.toString())
         targetSdk = 36
-        versionCode = System.getenv("HONGGUOTV_VERSION_CODE")?.toInt() ?: 54
-        versionName = System.getenv("HONGGUOTV_VERSION_NAME") ?: "0.16.33"
+        versionCode = System.getenv("HONGGUOTV_VERSION_CODE")?.toInt() ?: 58
+        versionName = System.getenv("HONGGUOTV_VERSION_NAME") ?: "0.16.37"
     }
     // Publish explicit ARM installer choices plus a universal updater fallback.
     splits {

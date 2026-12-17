@@ -523,7 +523,9 @@ class AppUpdater(
         }
     }
 
-    private fun install(useSession: Boolean = Build.VERSION.SDK_INT < 24, legacyFile: Boolean = false) {
+    // 统一采用 ACTION_VIEW + FileProvider 安装（guoapp 同款，且 launchInstaller 内含 ACTION_INSTALL_PACKAGE
+    // 与厂商安装器组件多重回退）；PackageInstaller 会话退为「安装方式」里的系统兼容高级备选。
+    private fun install(useSession: Boolean = false, legacyFile: Boolean = false) {
         val update = available ?: return
         if (busy || !active || !ready) return
         work({
@@ -550,7 +552,8 @@ class AppUpdater(
                     val file = legacyApk
                     if (file == null || !launchInstaller(Uri.fromFile(file)))
                         updateStatus("旧版文件安装不可用，可选择系统兼容安装或保存安装包。")
-                } else if (!launchInstaller(uri)) submitSession(uri)
+                } else if (!launchInstaller(uri))
+                    updateStatus("已尝试常规安装器但未成功（$installerFailure），可在「安装方式」选系统兼容安装，或保存安装包后用文件管理器安装。")
                 else updateStatus("已打开系统安装器。如未安装成功，可返回「安装方式 / 保存」切换方式或保存 APK。")
             } catch (error: Exception) {
                 permissionRequested = false
